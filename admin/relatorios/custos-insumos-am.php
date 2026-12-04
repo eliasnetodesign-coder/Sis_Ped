@@ -551,7 +551,11 @@ main{min-width:0}   /* item flex do layout: sem isso a tabela larga estica a pá
 .tbl-fixa .col-fixa{position:sticky;left:0;z-index:2;background:var(--bs-body-bg)}
 .tbl-fixa thead th.col-fixa{z-index:4}
 .grp-ini td{border-top:2px solid var(--bs-border-color)}
-tr[data-hist],tr[data-grp],tr[data-ghist]{cursor:pointer}
+tr[data-hist],tr[data-grp],tr[data-ghist],tr[data-sit],tr[data-shist]{cursor:pointer}
+#tblVarResumo tr[data-sit]>td{transition:background-color .12s}
+#tblVarResumo tr[data-sit]:hover>td,#tblVarResumo tr[data-sit]:focus-visible>td{--bs-table-bg-state:rgba(13,110,253,.08);background-color:rgba(13,110,253,.08)}
+#tblVarResumo tr[data-sit]:hover>td:first-child,#tblVarResumo tr[data-sit]:focus-visible>td:first-child{box-shadow:inset 3px 0 0 var(--bs-primary)}
+#tblVarResumo tr[data-sit]:focus{outline:none}
 /* ── PDF (impressão do navegador): some menu, filtros e abas; tabelas sem rolagem; cabeçalho repete a cada página ── */
 .print-cab,.print-titulo{display:none}
 @media print{
@@ -671,7 +675,7 @@ if ($grupos) {
 // Compra única (sem 1ª compra para comparar) entra só no valor pago, para o total fechar com o comprado no período.
 $varSit = ['sobe' => ['Subiram', 'text-danger', 'bi-arrow-up-circle'], 'desce' => ['Caíram', 'text-success', 'bi-arrow-down-circle'],
            'igual' => ['Sem variação', 'text-muted', 'bi-dash-circle'], 'unica' => ['Compra única', 'text-muted', 'bi-1-circle']];
-$varTot = []; $linhasVar = [];
+$varTot = []; $linhasVar = []; $sitItens = array_fill_keys(array_keys($varSit), []);
 foreach (array_keys($varSit) + ['total' => 'total'] as $sk) $varTot[$sk] = ['ins' => 0, 'pago' => 0.0, 'v1' => 0.0, 'va' => 0.0];
 foreach ($insumos as $I) {
     $pago = $I['acc']['valor'];
@@ -682,8 +686,9 @@ foreach ($insumos as $I) {
         $sk = $var === null || abs($var) < 0.005 ? 'igual' : ($var > 0 ? 'sobe' : 'desce');
         $linhasVar[] = ['I' => $I, 'pp' => $pp, 'pu' => $pu, 'var' => $var, 'v1' => $v1, 'va' => $va, 'pago' => $pago];
     } else {
-        $sk = 'unica'; $v1 = $va = $pago;
+        $sk = 'unica'; $v1 = $va = $pago; $pp = null; $pu = (float)$I['ultimo']['valor_unitario']; $var = null;
     }
+    $sitItens[$sk][] = ['I' => $I, 'pp' => $pp, 'pu' => $pu, 'var' => $var, 'v1' => $v1, 'va' => $va, 'pago' => $pago];
     foreach ([$sk, 'total'] as $t) { $varTot[$t]['ins']++; $varTot[$t]['pago'] += $pago; $varTot[$t]['v1'] += $v1; $varTot[$t]['va'] += $va; }
 }
 usort($linhasVar, fn($a, $b) => ($b['va'] - $b['v1']) <=> ($a['va'] - $a['v1']) ?: strcmp($a['I']['nome'], $b['I']['nome']));
@@ -861,7 +866,28 @@ $abas = [
 <!-- ══ Variação total: quanto subiu / caiu no final ══ -->
 <div class="tab-pane fade <?= $visao === 'variacao' ? 'show active' : '' ?>" id="vis-variacao" role="tabpanel">
 <h5 class="print-titulo"><?= e($abas['variacao'][1]) ?></h5>
-<?php $vS = $varTot['sobe']; $vD = $varTot['desce']; $vT = $varTot['total']; $saldo = $vT['va'] - $vT['v1']; ?>
+<?php $vS = $varTot['sobe']; $vD = $varTot['desce']; $vT = $varTot['total']; $saldo = $vT['va'] - $vT['v1'];
+// Insumos de cada situação para o modal (clique na linha do resumo): sobe = maior alta em R$ primeiro, desce = maior queda, demais = maior valor pago.
+$sitJs = [];
+foreach ($sitItens as $sk => $lst) {
+    usort($lst, $sk === 'sobe' ? fn($a, $b) => ($b['va'] - $b['v1']) <=> ($a['va'] - $a['v1'])
+              : ($sk === 'desce' ? fn($a, $b) => ($a['va'] - $a['v1']) <=> ($b['va'] - $b['v1']) : fn($a, $b) => $b['pago'] <=> $a['pago']));
+    $itens = [];
+    foreach ($lst as $L) {
+        $I = $L['I']; $hk = $I['codigo'] . '|' . $I['un'];
+        if (!isset($histIdx[$hk])) {   // fora do Resumo pelo filtro da Var. %: entra no HIST só para o modal
+            $histIdx[$hk] = count($histJs);
+            $histJs[] = ['c' => $I['codigo'], 'n' => $I['nome'], 'u' => $I['un'], 'l' => $I['hist'],
+                         'url' => $self . '?' . http_build_query(['tipo' => $tipo, 'preco' => $modoPreco, 'ini' => $ini, 'fim' => $fim,
+                                                                  'fornecedor' => $forn, 'grupo' => $grupo, 'lista' => $lista ?: '', 'q' => $I['codigo'], 'visao' => 'compras'])];
+        }
+        // [código, nome, un., qtd, 1ª compra, data 1ª, atual, data atual, var %, qtd×1ª, qtd×atual, pago, índice no HIST]
+        $itens[] = [$I['codigo'], $I['nome'], $I['un'], round($I['acc']['qtd'], 3), $L['pp'], $I['primeiro']['data'], $L['pu'], $I['ultimo']['data'],
+                    $L['var'], round($L['v1'], 2), round($L['va'], 2), round($L['pago'], 2), $histIdx[$hk]];
+    }
+    $sitJs[$sk] = ['n' => $varSit[$sk][0], 'cls' => $varSit[$sk][1], 'ico' => $varSit[$sk][2], 'i' => $itens];
+}
+?>
 <div class="row g-3 mb-3">
     <?php foreach ([
         ['Subiu no final', $difR($vS['va'] - $vS['v1']), 'danger', $vS['ins'] . ' insumos · ' . ($vS['v1'] > 0 ? '+' . number_format(($vS['va'] / $vS['v1'] - 1) * 100, 2, ',', '.') . '%' : '—') . ' sobre a 1ª compra'],
@@ -888,8 +914,8 @@ $abas = [
         <th class="text-end" title="Valor pago − Qtd. × 1ª compra">Pago − 1ª compra</th><th class="text-end">%</th></tr></thead>
     <tbody>
     <?php foreach ($varSit + ['total' => ['Total', '', 'bi-sigma']] as $sk => [$rot, $cls, $ico]): $T = $varTot[$sk]; ?>
-        <tr class="<?= $sk === 'total' ? 'fw-bold table-light' : '' ?>">
-            <td class="fw-semibold"><i class="bi <?= $ico ?> <?= $cls ?> me-1"></i><?= e($rot) ?></td>
+        <tr class="<?= $sk === 'total' ? 'fw-bold table-light' : '' ?>"<?= $sk !== 'total' && $T['ins'] ? ' data-sit="' . $sk . '" tabindex="0" title="Clique para ver os insumos" style="cursor:pointer"' : '' ?>>
+            <td class="fw-semibold"><i class="bi <?= $ico ?> <?= $cls ?> me-1"></i><?= e($rot) ?><?= $sk !== 'total' && $T['ins'] ? ' <i class="bi bi-box-arrow-up-right text-primary small ms-1"></i>' : '' ?></td>
             <td class="text-end"><?= $T['ins'] ?></td>
             <td class="text-end"><?= moedaBR($T['pago']) ?></td>
             <td class="text-end"><?= moedaBR($T['v1']) ?></td>
@@ -1223,6 +1249,38 @@ $btnObs = fn(int $id, string $obs) => '<button type="button" class="btn btn-sm p
 </div>
 
 <!-- ══ Modal: insumos de um sub grupo (aba Por sub grupo) ══ -->
+<div class="modal fade" id="modalSit" tabindex="-1">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title mb-0"><i id="sitIco" class="bi me-2"></i><span id="sitTitulo"></span></h5>
+                    <div class="small text-muted" id="sitSub"></div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="search" id="sitBusca" class="form-control form-control-sm mb-2" placeholder="Buscar por código ou nome…">
+                <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0" style="font-size:.85rem">
+                    <thead class="table-light"><tr>
+                        <th>Código</th><th>Insumo</th><th class="text-end">Qtd. total</th><th class="text-end">1ª compra</th><th class="text-end">Atual</th>
+                        <th class="text-end">Var. %</th><th class="text-end">Qtd. × 1ª compra</th><th class="text-end">Qtd. × atual</th>
+                        <th class="text-end">Variação final</th><th class="text-end">Valor pago</th><th class="text-end">Pago − 1ª compra</th>
+                    </tr></thead>
+                    <tbody id="sitCorpo"></tbody>
+                    <tfoot id="sitRodape" class="fw-bold"></tfoot>
+                </table>
+                </div>
+                <p class="small text-muted mt-2 mb-0">Clique no insumo para ver o histórico de compras.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary btn-sm" data-bs-dismiss="modal">Fechar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="modal fade" id="modalGrupo" tabindex="-1">
     <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <div class="modal-content">
@@ -1600,8 +1658,66 @@ function abrirGrupo(i) {
     });
     bootstrap.Modal.getOrCreateInstance(document.getElementById('modalGrupo')).show();
 }
+// ── Variação total: insumos de cada situação (Subiram / Caíram / Sem variação / Compra única) ──
+var SITS = <?= json_encode($sitJs ?? [], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+var sitVoltar = null;
+function hDif(v) {
+    if (Math.abs(v) < 0.005) return '<span class="text-muted">R$ 0,00</span>';
+    return '<span class="text-nowrap fw-semibold ' + (v > 0 ? 'text-danger' : 'text-success') + '">' + (v > 0 ? '+' : '−') + hMoeda(Math.abs(v)) + '</span>';
+}
+function sitFiltra() {
+    var b = lsNorm(document.getElementById('sitBusca').value.trim());
+    Array.prototype.forEach.call(document.querySelectorAll('#sitCorpo tr[data-shist]'), function (tr) {
+        tr.classList.toggle('d-none', !!b && lsNorm(tr.dataset.busca).indexOf(b) < 0);
+    });
+}
+function abrirSit(k) {
+    var s = SITS[k]; if (!s) return;
+    var t1 = 0, tA = 0, tP = 0, unica = k === 'unica';
+    s.i.forEach(function (r) { t1 += r[9]; tA += r[10]; tP += r[11]; });
+    document.getElementById('sitIco').className = 'bi ' + s.ico + ' ' + s.cls + ' me-2';
+    document.getElementById('sitTitulo').textContent = s.n;
+    document.getElementById('sitSub').textContent = s.i.length + ' insumo(s) · ' + PERIODO;
+    var nd = '<span class="text-muted">—</span>';
+    document.getElementById('sitCorpo').innerHTML = s.i.map(function (r) {
+        return '<tr data-shist="' + r[12] + '" data-busca="' + hEsc(r[0] + ' ' + r[1]).replace(/"/g, '&quot;') + '" tabindex="0" title="Clique para ver o histórico de compras" style="cursor:pointer">'
+             + '<td class="text-muted">' + hEsc(r[0]) + '</td>'
+             + '<td class="fw-semibold"><i class="bi bi-clock-history text-primary me-1 small"></i>' + hEsc(r[1])
+             + (r[2] ? ' <span class="badge text-bg-light border fw-normal">' + hEsc(r[2]) + '</span>' : '') + '</td>'
+             + '<td class="text-end">' + hQtd(r[3]) + '</td>'
+             + '<td class="text-end">' + (r[4] === null ? nd : hPreco(r[4]) + '<div class="small text-muted">' + hData(r[5]) + '</div>') + '</td>'
+             + '<td class="text-end">' + hPreco(r[6]) + '<div class="small text-muted">' + hData(r[7]) + '</div></td>'
+             + '<td class="text-end">' + (unica ? nd : hVar(r[8])) + '</td>'
+             + '<td class="text-end">' + (unica ? nd : hMoeda(r[9])) + '</td><td class="text-end">' + (unica ? nd : hMoeda(r[10])) + '</td>'
+             + '<td class="text-end">' + (unica ? nd : hDif(r[10] - r[9])) + '</td>'
+             + '<td class="text-end">' + hMoeda(r[11]) + '</td><td class="text-end">' + (unica ? nd : hDif(r[11] - r[9])) + '</td></tr>';
+    }).join('') || '<tr><td colspan="11" class="text-center text-muted py-4">Nenhum insumo.</td></tr>';
+    document.getElementById('sitRodape').innerHTML = '<tr><td colspan="5">Total (' + s.i.length + ' insumos)</td>'
+        + '<td class="text-end">' + (unica ? '' : hVar(t1 > 0 ? (tA / t1 - 1) * 100 : null)) + '</td>'
+        + '<td class="text-end">' + (unica ? '' : hMoeda(t1)) + '</td><td class="text-end">' + (unica ? '' : hMoeda(tA)) + '</td>'
+        + '<td class="text-end">' + (unica ? '' : hDif(tA - t1)) + '</td><td class="text-end">' + hMoeda(tP) + '</td>'
+        + '<td class="text-end">' + (unica ? '' : hDif(tP - t1)) + '</td></tr>';
+    document.getElementById('sitBusca').value = '';
+    Array.prototype.forEach.call(document.querySelectorAll('#sitCorpo tr[data-shist]'), function (tr) {
+        function vai() {
+            sitVoltar = k;
+            var ms = document.getElementById('modalSit');
+            ms.addEventListener('hidden.bs.modal', function () { abrirHist(+tr.dataset.shist); }, {once: true});
+            bootstrap.Modal.getInstance(ms).hide();
+        }
+        tr.addEventListener('click', vai);
+        tr.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') vai(); });
+    });
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalSit')).show();
+}
+document.getElementById('sitBusca').addEventListener('input', sitFiltra);
+Array.prototype.forEach.call(document.querySelectorAll('tr[data-sit]'), function (tr) {
+    tr.addEventListener('click', function () { abrirSit(tr.dataset.sit); });
+    tr.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') abrirSit(tr.dataset.sit); });
+});
 document.getElementById('modalHist').addEventListener('hidden.bs.modal', function () {
     if (grpVoltar !== null) { var i = grpVoltar; grpVoltar = null; abrirGrupo(i); }
+    if (sitVoltar !== null) { var k = sitVoltar; sitVoltar = null; abrirSit(k); }
 });
 Array.prototype.forEach.call(document.querySelectorAll('tr[data-grp]'), function (tr) {
     tr.addEventListener('click', function () { abrirGrupo(+tr.dataset.grp); });
