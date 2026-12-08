@@ -3,12 +3,12 @@
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
 > Relacionado: `canal-venda.md` (resumo), `clientes-spec.md`, `../06-pedidos.md`,
-> `../10-regras-de-negocio.md`, `../11-multimoeda-e-i18n.md`.
+> `../09-portal-cliente-spec.md`, `../10-regras-de-negocio.md`, `../11-multimoeda-e-i18n.md`.
 > **Escopo:** apenas o CRUD do Canal de Venda. O uso do Desconto Máximo % e
 > da Margem de Negociação % dentro do fluxo de Pedidos está detalhado em
 > `../06-pedidos.md` e `../10-regras-de-negocio.md`.
 
-**Versão:** 1 · **Última atualização:** 2026-07-28 · **Status:** 🟢 Estável
+**Versão:** 2 · **Última atualização:** 2026-12-08 · **Status:** 🟢 Estável
 
 ---
 
@@ -16,15 +16,18 @@
 
 ### Regra definida
 > O Canal é identificado por um nome único; possui três percentuais de
-> governança independentes: Desconto Máximo, Margem de Negociação e Bônus
-> (Pedido Bonificado).
+> governança independentes (Desconto Máximo, Margem de Negociação e Bônus
+> (Pedido Bonificado)) e duas regras próprias: Condição de Pagamento Fixa e
+> Sem Cálculo de Accademia.
 
 - **Canal:** obrigatório e **único** (comparação case-insensitive) — evita ambiguidade entre canais e vínculos incorretos no cadastro do cliente.
 - **Faixa de Faturamento:** texto livre, opcional — apenas informativo (ex.: "Acima de R$ 50.000"), sem impacto em regra de negócio.
 - **Desconto Máximo %:** numérico, faixa **0 a 100%**, default `0` — teto do `desconto_canal` aplicado no cadastro do cliente (ver [Governança dos Tetos](#governanca)).
 - **Margem de Negociação %:** numérico, faixa **0 a 100%**, default `0` — teto do Desconto Comercial aplicável por item no pedido (ver [Governança dos Tetos](#governanca)).
 - **Bônus (Pedido Bonificado) %:** numérico, faixa **0 a 100%**, default `0` — percentual do bônus concedido automaticamente ao cliente vinculado (ver [Bônus de Exportação](#bonus-exportacao)).
-- **Impacto em Legados:** hoje não existe unicidade de nome nem faixa de validação nos três percentuais — nomes de canal duplicados na base precisam ser resolvidos manualmente antes de aplicar a constraint `UNIQUE`. Canais que hoje possuem "export" no nome precisam ser migrados manualmente com Bônus % = `5` (valor herdado da constante `BONUS_EXPORTACAO_PCT`) para não perder o benefício (ver [Bônus de Exportação](#bonus-exportacao)).
+- **Condição de Pagamento Fixa:** select, opcional, default vazio (o cliente escolhe) — ver [Condição de Pagamento Fixa](#condicao-pagamento).
+- **Sem Cálculo de Accademia:** Sim/Não, default `Não` — ver [Sem Cálculo de Accademia](#accademia).
+- **Impacto em Legados:** hoje não existe unicidade de nome nem faixa de validação nos três percentuais — nomes de canal duplicados na base precisam ser resolvidos manualmente antes de aplicar a constraint `UNIQUE`. Canais que hoje possuem "export" no nome são migrados **automaticamente**, na mesma entrega dos campos novos, com Bônus % = `5` (valor herdado da constante `BONUS_EXPORTACAO_PCT`), Condição de Pagamento Fixa = `A Vista` e Sem Cálculo de Accademia = `Sim`, para não perder o comportamento atual (ver [Migração do canal Exportação](#migracao-exportacao)). *(Alterado em 2026-12-08: antes previa preenchimento manual.)*
 
 ---
 
@@ -64,7 +67,52 @@
 - **Concessão automática:** qualquer canal com esse campo `> 0` concede ao cliente vinculado um bônus selecionável de **X% do valor da venda** (`X` = valor do campo) ao finalizar uma **venda nova na área do cliente** — substitui a constante fixa `BONUS_EXPORTACAO_PCT = 5.0`.
 - **Substituição da regra antiga:** a função `canalEhExportacao()` (`config.php:1041`), que hoje detecta o canal de exportação pelo nome conter "export", deixa de ser usada; a checagem passa a ser `canal_venda.bonus_pedido_bonificado > 0`.
 - **Escopo mantido:** aplica-se apenas a vendas novas do cliente no portal (não em edição, não em bonificação/MA) — regra herdada de [Multimoeda e i18n](../11-multimoeda-e-i18n.md#bônus-de-exportação).
-- **Impacto em Legados:** canais que hoje concedem o bônus por terem "export" no nome (identificados via `canalEhExportacao()`) precisam ser migrados manualmente com Bônus % = `5` para não perder o benefício na troca de regra. Canais sem "export" no nome mantêm `0%` (comportamento inalterado — nunca concederam bônus).
+- **Estado atual (a mudar):** o campo `bonus_pedido_bonificado` ainda não existe; o bônus é dado pelo nome com "export" e pelo percentual fixo `BONUS_EXPORTACAO_PCT = 5.0`.
+- **Impacto em Legados:** ver [Migração do canal Exportação](#migracao-exportacao). Canais sem "export" no nome ficam com `0%` (comportamento inalterado — nunca concederam bônus).
+
+---
+
+## Condição de Pagamento Fixa <a name="condicao-pagamento"></a>
+
+### Regra definida
+> O canal pode impor uma forma de pagamento a todos os pedidos de venda dos seus clientes;
+> vazio, o cliente escolhe. *(Decidido em 2026-12-08, ver `../09-portal-cliente-spec.md#pagamento`.)*
+
+- **Valores:** (vazio) = o cliente escolhe · `A Vista` · `Pix` · `Boleto 30 Dias` · `Boleto 30/60 Dias` · `Boleto 30/60/90 Dias` — mesma lista do modal de pagamento do portal, para um canal com qualquer condição comercial fixa, não só "A Vista".
+- **Independente do bônus e do nome:** a condição não depende de `bonus_pedido_bonificado` nem do nome do canal — mudar um não muda o outro.
+- **Portal do cliente:** com condição fixa, o resumo do pedido vai direto para "Finalizar Pedido" (sem o modal de pagamento) e o servidor grava `forma_pagamento` = condição do canal, ignorando o que vier do formulário.
+- **Novo pedido do admin:** o pedido lançado pelo admin para cliente desse canal também grava a condição fixa; canal sem condição fixa segue sem forma de pagamento, como hoje.
+- **Pix fixo:** recebe o desconto Pix de **5%**, como o Pix escolhido pelo cliente. Cliente com moeda **USD/EUR** em canal com Pix fixo **volta a escolher entre os boletos** — Pix e crédito valem só em BRL (`../09-portal-cliente-spec.md#pagamento`).
+- **Bonificação:** pedidos de bonificação (MA, campanha, exportação) não têm forma de pagamento — a condição fixa não se aplica.
+- **Estado atual (a mudar):** o campo não existe; o portal grava `A Vista` fixo quando o canal tem "export" no nome (`canalEhExportacao()`), e o admin não grava forma de pagamento.
+- **Impacto em Legados:** ver [Migração do canal Exportação](#migracao-exportacao). Pedidos já gravados mantêm a `forma_pagamento` que têm.
+
+---
+
+## Sem Cálculo de Accademia <a name="accademia"></a>
+
+### Regra definida
+> Uma marcação no canal indica que os pedidos dos seus clientes não têm cálculo de Accademia
+> (valor do pedido − NF) na visão do Financeiro. *(Decidido em 2026-12-08.)*
+
+- **Campo:** Sim/Não, default `Não` — independente do bônus e da condição de pagamento.
+- **Efeito:** em `admin/pedidos.php` (visão do Financeiro), a coluna "Accademia" mostra "—" para pedidos de clientes de canal com `Sim`, como já acontece com pedidos de bonificação.
+- **Estado atual (a mudar):** a coluna é ocultada pelo nome do canal com "export" (`canalEhExportacao()`, `admin/pedidos.php:715`).
+- **Impacto em Legados:** ver [Migração do canal Exportação](#migracao-exportacao).
+
+---
+
+## Migração do canal Exportação <a name="migracao-exportacao"></a>
+
+### Regra definida
+> Na entrega dos campos novos, os canais com "export" no nome recebem automaticamente os valores
+> que reproduzem o comportamento atual; depois disso o nome do canal deixa de ter efeito e
+> `canalEhExportacao()` é removida. *(Decidido em 2026-12-08.)*
+
+- **Canais com "export" no nome** (em 2026-12-08: só `Exportação`, id 3, 1 cliente em USD): Bônus % = `5`, Condição de Pagamento Fixa = `A Vista`, Sem Cálculo de Accademia = `Sim`.
+- **Demais canais** (`Distribuidor`, `Varejo`, `ATACADISTA`, `Distribuidor 2`): Bônus % = `0`, Condição vazia, Sem Cálculo de Accademia = `Não` — nada muda para eles.
+- **Automática:** a migração roda junto com a criação dos campos — evita um intervalo em que o canal Exportação perderia o "A Vista", o bônus e a regra de Accademia.
+- **Remoção de `canalEhExportacao()`:** só depois que os três usos (bônus, condição de pagamento e coluna Accademia) passarem a ler os campos.
 
 ---
 
@@ -99,15 +147,24 @@
 - [ ] Dado um canal já cadastrado com nome "Varejo", quando o usuário tenta criar outro canal chamado "varejo" (qualquer caixa), então o sistema rejeita por nome duplicado.
 - [ ] Dado um canal com Bônus (Pedido Bonificado) % = `5`, quando um cliente vinculado a esse canal finaliza uma venda nova no portal, então o sistema oferece o bônus selecionável de 5% do valor da venda.
 - [ ] Dado um canal com Bônus (Pedido Bonificado) % = `0` (default) e nome contendo "export", quando um cliente vinculado a esse canal finaliza uma venda nova, então **nenhum** bônus é oferecido — o nome do canal deixa de ter efeito.
+- [ ] Dado um canal com Condição de Pagamento Fixa = `Boleto 30 Dias`, quando um cliente desse canal finaliza uma venda no portal, então não vê o modal de pagamento e o pedido grava `forma_pagamento = 'Boleto 30 Dias'`.
+- [ ] Dado um canal com Condição de Pagamento Fixa vazia e nome contendo "export", quando o cliente chega ao resumo, então vê o modal de pagamento.
+- [ ] Dado um canal com Condição de Pagamento Fixa = `A Vista`, quando o admin lança um novo pedido para cliente desse canal, então o pedido grava `forma_pagamento = 'A Vista'`.
+- [ ] Dado um canal com Condição de Pagamento Fixa = `Pix` e um cliente em BRL, quando a venda de R$ 1.000,00 é gravada, então `desconto_pagamento = 50,00`.
+- [ ] Dado um canal com Condição de Pagamento Fixa = `Pix` e um cliente em USD, quando o cliente chega ao resumo, então vê o modal só com as opções de boleto.
+- [ ] Dado um canal com Sem Cálculo de Accademia = `Sim`, quando o Financeiro abre a lista de pedidos, então a coluna Accademia dos pedidos desse canal mostra "—".
+- [ ] Dada a migração dos campos novos, quando executada, então o canal `Exportação` fica com Bônus 5%, Condição `A Vista` e Sem Cálculo de Accademia `Sim`, e os demais canais com 0%, vazio e `Não`.
 
 ---
 
 ## Dependências e Impactos Cruzados
 
-- Substituir `canalEhExportacao()` (`config.php:1041`) por `canal_venda.bonus_pedido_bonificado > 0` impacta `cliente/novo-pedido.php` e `admin/pedidos.php`, que hoje chamam essa função diretamente.
+- `canalEhExportacao()` (`config.php`) tem **três usos** hoje: bônus de exportação e `A Vista` fixo em `cliente/novo-pedido.php`, e a coluna Accademia em `admin/pedidos.php:715`. Cada uso passa a ler o seu campo (`bonus_pedido_bonificado`, Condição de Pagamento Fixa, Sem Cálculo de Accademia); a função só é removida depois dos três.
+- **Portal do Cliente** (`../09-portal-cliente-spec.md#pagamento`): a Condição de Pagamento Fixa substitui o `A Vista` por nome; a regra "Pix e crédito só em BRL" decidida lá limita o Pix fixo.
+- **Novo pedido do admin** (`admin/novo-pedido.php`, `../06-pedidos.md`): passa a gravar a Condição de Pagamento Fixa do canal do cliente.
 - Soft delete em `canal_venda` (campo `status`) afeta a resolução de nome/teto em `clientes-spec.md#descontos`, já que "Desconto do Canal depende do cadastro de Canal de Venda" — clientes vinculados a um canal inativo continuam resolvendo normalmente.
 - Alterar o Desconto Máximo % de um canal já existente afeta a validação de `desconto_canal` documentada em `clientes-spec.md#descontos`.
-- Migração de dados obrigatória: canais com "export" no nome precisam ter `bonus_pedido_bonificado` preenchido manualmente com `5` para preservar o benefício atual (ver [Bônus de Exportação](#bonus-exportacao)).
+- Migração de dados automática: canais com "export" no nome recebem Bônus 5%, Condição `A Vista` e Sem Cálculo de Accademia `Sim` (ver [Migração do canal Exportação](#migracao-exportacao)).
 
 ---
 
@@ -117,6 +174,9 @@
 - **Governança dos tetos:** Desconto Máximo % = decisão comercial estável (cadastro do cliente); Margem de Negociação % = decisão operacional pontual (item do pedido) — *Alvo/Usuário* → [Ir para Regra](#governanca)
 - **Validação:** todos os percentuais limitados a 0–100% no servidor — *Alvo/Usuário* → [Ir para Regra](#validacao)
 - **Bônus de Exportação:** substituído o match por nome "export" pelo campo percentual `bonus_pedido_bonificado`; canal concede bônus automaticamente quando `> 0` — *Alvo/Usuário* → [Ir para Regra](#bonus-exportacao)
+- **Condição de Pagamento Fixa:** select (vazio ou qualquer forma do modal); grava a forma no portal e no admin; Pix fixo com 5% e só para BRL — *Alvo/Usuário, 2026-12-08* → [Ir para Regra](#condicao-pagamento)
+- **Sem Cálculo de Accademia:** marcação Sim/Não que oculta a coluna Accademia na visão do Financeiro — *Alvo/Usuário, 2026-12-08* → [Ir para Regra](#accademia)
+- **Migração do canal Exportação:** automática (Bônus 5%, `A Vista`, Accademia `Sim`); `canalEhExportacao()` removida depois dos três usos — *Alvo/Usuário, 2026-12-08* → [Ir para Regra](#migracao-exportacao)
 - **Exclusão:** soft delete (`status = inativo`), com aviso sempre exibido antes de confirmar — *Alvo/Usuário* → [Ir para Regra](#excluir)
 - **Unicidade:** nome do canal único, case-insensitive, entre canais ativos — *Alvo/Usuário* → [Ir para Regra](#unicidade)
 
@@ -124,7 +184,7 @@
 
 ## Pendências para decidir
 
-Nenhuma pendência aberta — todas as decisões deste documento foram fechadas na v1.
+Nenhuma pendência aberta — as decisões da v2 (2026-12-08) ainda **não estão implementadas** (ver "Estado atual (a mudar)" em cada seção).
 
 ---
 
@@ -133,3 +193,4 @@ Nenhuma pendência aberta — todas as decisões deste documento foram fechadas 
 | Versão | Data | O que mudou |
 |---|---|---|
 | 1 | 2026-07-28 | Criação inicial — spec do cadastro de Canal de Venda, derivado do código atual (`admin/cadastros/canal-venda.php`, `config.php`) e do resumo `canal-venda.md`. Decisões novas: soft delete com aviso sempre exibido, validação 0–100% dos três percentuais, nome único, e substituição da detecção de canal de exportação por nome pelo campo percentual `bonus_pedido_bonificado`. |
+| 2 | 2026-12-08 | Decisões vindas da revisão do Portal do Cliente (`../09-portal-cliente-spec.md`): novos campos **Condição de Pagamento Fixa** (vazio ou qualquer forma do modal; vale no portal e no novo pedido do admin; Pix fixo com 5% e só para BRL) e **Sem Cálculo de Accademia** (substitui o uso do nome "export" na coluna Accademia de `admin/pedidos.php`). A migração do canal Exportação passa a ser **automática** (Bônus 5%, `A Vista`, Accademia `Sim`), e não mais manual. Registrados os três usos de `canalEhExportacao()` e o estado atual de cada regra. Nada implementado ainda. |
