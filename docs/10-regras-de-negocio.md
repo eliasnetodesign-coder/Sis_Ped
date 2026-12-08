@@ -23,9 +23,10 @@ Pedidos de **bonificação** usam o preço **Network** (`valor_total = qtd × pr
 ## Pagamento, crédito e desconto Pix
 
 - **Forma de pagamento:** modal ao finalizar (Pix, Boleto 30, 30/60, 30/60/90).
-- **Crédito do cliente:** aplicado primeiro, **limitado à diferença** `valor do pedido − detalhamento fiscal (NF)`. O excedente fica para outro pedido.
-- **Desconto Pix (5%):** só vendas; incide sobre o valor já líquido de crédito — `Pix = 5% × (Total − Crédito)`. Gravado em `pedidos.desconto_pagamento` (1º item do lote), sem alterar `valor_total`.
-- **Total a Pagar** = `Total − Crédito − Pix`. O resumo/PDF exibem "Crédito aplicado" e "Desconto Pix (5%)".
+- **Desconto Pix (5%):** só vendas; incide sobre o **total do pedido** — `Pix = 5% × Total`. Gravado em `pedidos.desconto_pagamento` (1º item do lote), sem alterar `valor_total`.
+- **Crédito do cliente:** aplicado **depois do Pix**, limitado a `(valor do pedido − detalhamento fiscal (NF)) − Pix`. Assim o total a pagar nunca fica abaixo da NF. O excedente fica para outro pedido.
+- **Total a Pagar** = `Total − Pix − Crédito`. O resumo/PDF exibem "Crédito aplicado" e "Desconto Pix (5%)".
+- Regras decididas e ainda não implementadas (Pix e crédito só em BRL, registro de uso do crédito por pedido): ver [Portal do Cliente — Especificação](09-portal-cliente-spec.md#pagamento).
 
 ## Múltiplo de venda
 
@@ -58,7 +59,7 @@ Toda mudança de status: pedido_id, numero_pedido, usuario_nome, usuario_tipo, a
 - Concedidos manualmente (cliente, descrição, data, valor, observação). Workflow em `creditos_logs`.
 - `valor_utilizado` rastreia o consumo; `credito_utilizado` no pedido registra o aplicado.
 - Crédito com `valor_utilizado > 0` **não pode** ser excluído.
-- **Limite de uso por pedido:** só sobre a **diferença = valor do pedido − detalhamento fiscal (NF)** (`NF = Σ qtd × preço Network × (1 + IPI/100)`). Se o crédito disponível exceder a diferença, o sistema pergunta se quer usar só a diferença. Se a diferença ≤ 0, o crédito não pode ser aplicado.
+- **Limite de uso por pedido:** só sobre a **diferença = valor do pedido − detalhamento fiscal (NF) − desconto Pix** (`NF = Σ qtd × preço Network × (1 + IPI/100)`). Se o crédito disponível exceder a diferença, o sistema pergunta se quer usar só a diferença. Se a diferença ≤ 0, o crédito não pode ser aplicado.
 
 ## E-mail de cliente (chave única de login)
 
