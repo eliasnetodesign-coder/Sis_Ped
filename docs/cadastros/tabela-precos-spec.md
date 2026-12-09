@@ -10,7 +10,7 @@
 > A consulta/cache da cotação diária USD/EUR via AwesomeAPI (botão "Buscar
 > cotação") é documentada separadamente em `cotacao-cambio-spec.md`.
 
-**Versão:** 5 · **Última atualização:** 2026-08-04 · **Status:** 🟢 Estável
+**Versão:** 6 · **Última atualização:** 2026-12-09 · **Status:** 🟢 Estável
 
 ---
 
@@ -35,11 +35,11 @@
 - **Preço Network** (`preco_network`): decimal(10,2), opcional (NULL) — usado como preço de bonificação (qualquer moeda do cliente) e como referência fiscal "somente BR" citada em `../11-multimoeda-e-i18n.md`.
 - **Preço Auxiliar** (`preco_auxiliar`): decimal(10,2), opcional (NULL) — não é exibido/usado diretamente em pedidos; serve exclusivamente de base para calcular Preço Dólar e Preço Euro.
 - **Preço Dólar / Preço Euro** (`preco_dolar`, `preco_euro`): calculados, não editáveis diretamente — ver regra de Câmbio de Segurança.
-- **Status da linha** (`status`): enum `ativo`/`inativo`, `NOT NULL DEFAULT 'ativo'` — controla o soft delete do registro de preço, ver regra de Exclusão.
-- **Um registro por produto, sem constraint de unicidade no banco:** a unicidade é garantida apenas em nível de aplicação (`SELECT id FROM tabela_precos WHERE produto_id=?` antes de inserir); a tabela **não** tem `UNIQUE KEY` em `produto_id`, apenas o índice simples da FK.
+- **Status da linha** (`status`): enum `ativo`/`inativo`, `NOT NULL DEFAULT 'ativo'` — controla o soft delete do registro de preço, ver regra de Exclusão. *(Coluna criada em 2026-12-09 pela migração automática; as 307 linhas existentes ficaram `ativo`.)*
+- **Um registro por produto:** garantido por `UNIQUE KEY produto_id_unique` em `tabela_precos.produto_id` (já existe no banco).
 - **Duas telas escrevem em `tabela_precos`:** esta tela (todas as faixas) e o formulário de Produto (`produtos.php`, apenas `preco_padrao` — cria a linha com as demais faixas em NULL se ainda não existir).
-- **Unicidade garantida em nível de banco:** `tabela_precos.produto_id` recebe uma constraint `UNIQUE KEY`; o upsert (aqui e em `produtos.php`) passa a usar `INSERT ... ON DUPLICATE KEY UPDATE` em vez de `SELECT` seguido de `INSERT`/`UPDATE` — elimina a janela de corrida entre dois salvamentos simultâneos do mesmo produto, que hoje pode gerar duas linhas.
-- **Impacto em Legados:** produtos cadastrados antes de um preço ser salvo (por aqui ou pelo formulário de Produto) não têm linha em `tabela_precos`; nesse caso, `admin/novo-pedido.php` usa fallback `produtos.vendas_varejo` (coluna legada) — ver regra de Uso em Pedidos. Antes de aplicar a `UNIQUE KEY`, é preciso auditar a base atual e resolver manualmente eventuais duplicatas de `produto_id` já existentes (mantendo a linha mais recente), pois a migration falhará se houver duplicidade.
+- **Upsert:** esta tela e o formulário de Produto gravam com `INSERT … ON DUPLICATE KEY UPDATE` (sem a janela de corrida do antigo `SELECT` + `INSERT`/`UPDATE`); o upsert de ambas as telas e a importação também voltam `status` para `ativo`. *(Importação ainda faz `SELECT` + `UPDATE`/`INSERT` por linha — sem concorrência relevante, pois é uma ação administrativa em lote.)*
+- **Impacto em Legados:** produtos cadastrados antes de um preço ser salvo (por aqui ou pelo formulário de Produto) não têm linha em `tabela_precos`; nesse caso, `admin/novo-pedido.php` usa fallback `produtos.vendas_varejo` (coluna legada) — ver regra de Uso em Pedidos. A `UNIQUE KEY` já existe, então não há duplicatas de `produto_id`.
 
 ---
 
@@ -68,7 +68,7 @@
 > momento da criação.
 
 - **Mapeamento (`colPrecoMoeda`):** BRL → `preco_padrao`; USD → `preco_dolar`; EUR → `preco_euro`; bonificação (qualquer moeda do cliente) → `preco_network` — detalhado em `../11-multimoeda-e-i18n.md`.
-- **Fallback:** produto sem linha em `tabela_precos` (ou com a coluna correspondente NULL) usa `produtos.vendas_varejo`.
+- **Fallback:** produto sem linha em `tabela_precos`, **com a linha inativa** (`status='inativo'`) ou com a coluna correspondente NULL usa `produtos.vendas_varejo`. *(Linha inativa = sem preço, implementado em 2026-12-09 nos pontos que criam ou editam pedido: novo pedido admin/portal, adicionar/editar item (`admin/pedido.php`, `cliente/pedido.php`), importação do A&M e sua verificação de preço, bonificações automáticas e listas de bônus, avaliação de campanha e `recalcularValorItem`/`recalcularDescontosCampanha`.)* Leituras de pedidos já existentes — margem (`calcularMargemPedido*`), Detalhamento Fiscal, NF do pedido, PDFs e telas de detalhe — continuam lendo a linha **sem filtrar status**.
 - **Congelamento:** `pedidos.valor_total` é gravado no momento da criação do pedido; alterações posteriores em `tabela_precos` **não** afetam pedidos já criados.
 - **Impacto em Legados:** nenhuma migração necessária; o fallback `vendas_varejo` cobre produtos legados sem preço cadastrado nesta tela.
 
@@ -125,14 +125,14 @@
 ## Exclusão <a name="exclusao"></a>
 
 ### Regra definida
-> A exclusão passa a ser soft delete (`status='inativo'`), igual ao padrão
-> já usado em Produtos — sem mais `DELETE` físico.
+> A exclusão é soft delete (`status='inativo'`), igual ao padrão já usado
+> em Produtos — sem `DELETE` físico. *(Implementado em 2026-12-09.)*
 
 - **Armazenamento:** nova coluna `tabela_precos.status` enum `ativo`/`inativo`, `NOT NULL DEFAULT 'ativo'` (ver regra de Estrutura).
 - **Comportamento:** ação `excluir` passa a executar `UPDATE tabela_precos SET status='inativo' WHERE id=?` em vez de `DELETE` — a linha permanece no banco, apenas some das telas que filtram por status ativo (ver regra de Listagem).
 - **Confirmação:** mantém `confirm()` do navegador antes de enviar o formulário de exclusão; o texto deve deixar claro que é uma inativação (o preço pode ser restaurado depois), não uma remoção definitiva.
 - **Sem bloqueio por uso:** mantém-se — ao contrário de Produtos (bloqueado por pedido ativo), inativar um preço nunca é bloqueado; pedidos já criados mantêm `valor_total` congelado e não referenciam `tabela_precos.id` (sem FK); inativar a linha apenas remove a base para **novos** pedidos (fallback a `vendas_varejo` volta a valer).
-- **Reativação:** não há botão dedicado de "restaurar" — reaparece automaticamente ao cadastrar preço de novo para o mesmo produto (upsert reativa a linha, ver regra de Cadastro Individual) ou ao editar manualmente o `status` no banco.
+- **Reativação:** não há botão dedicado de "restaurar" — o preço volta ao cadastrar de novo para o mesmo produto (esta tela ou o formulário de Produto, ou ainda por importação: o upsert reativa a linha) ou ao editar o `status` no banco. A listagem com filtro "Status do preço = Inativo" permite achar o que foi inativado; a mensagem de sucesso da exclusão lembra disso.
 - **Cascade via Produto:** a FK `tabela_precos.produto_id` mantém `ON DELETE CASCADE`, mas Produtos usa soft delete (`status=inativo`), nunca `DELETE` físico — na prática atual do sistema esse cascade nunca é acionado; documentado para o caso de um hard delete futuro em Produtos. Não relacionado ao soft delete desta tabela.
 - **Impacto em Legados:** migration adiciona `status` com `DEFAULT 'ativo'`, então todas as linhas existentes continuam visíveis nas listagens sem ação manual; pedidos já criados preservam seu valor independente do status da linha de preço. Diferente da v4 (hard delete): a partir desta versão, "excluir" não é mais irreversível pela própria aplicação.
 
@@ -198,3 +198,4 @@ Nenhuma pendência aberta — ver Changelog para o histórico de decisões fecha
 | 3 | 2026-08-04 | Seção "Cotação do Dia" extraída para spec próprio `cotacao-cambio-spec.md` (fonte da API, cache, atualização manual, fallback, uso em pedidos e exibição). Câmbio de Segurança (`dolar_seguranca`/`euro_seguranca`) permanece integralmente neste documento. |
 | 4 | 2026-08-04 | Removido o stub da seção "Cotação do Dia" (já 100% coberto por `cotacao-cambio-spec.md`); referência mantida apenas em "Dependências e Impactos Cruzados". Câmbio de Segurança (`dolar_seguranca`/`euro_seguranca`) não foi alterado. |
 | 5 | 2026-08-04 | Exclusão muda de hard delete para soft delete: nova coluna `tabela_precos.status` (ativo/inativo, default ativo); ação `excluir` passa a fazer `UPDATE` em vez de `DELETE`; upsert de `criar` reativa automaticamente linha inativa; listagem ganha filtro de Status do Preço (Ativo/Inativo/Todos, default Ativo), independente do filtro de Status do Produto já existente. |
+| 6 | 2026-12-09 | Decisões da v5 **implementadas**: coluna `tabela_precos.status` (migração automática, 307 linhas `ativo`), `excluir` como `UPDATE`, upsert reativando a linha (Tabela de Preços, Produtos e importação), segundo filtro "Status do preço" e preço inativo tratado como sem preço nos fluxos de criação/edição de pedido (fallback `vendas_varejo`). Corrigido o texto da Estrutura: a `UNIQUE KEY` já existe no banco. |

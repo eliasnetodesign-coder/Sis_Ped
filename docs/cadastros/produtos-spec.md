@@ -7,7 +7,7 @@
 > **Escopo:** CRUD de Produtos, composição de KIT e preço padrão inline.
 > Preços Network, Auxiliar, Dólar e Euro são gerenciados em `tabela-precos.md`.
 
-**Versão:** 2 · **Última atualização:** 2026-08-04 · **Status:** 🟢 Estável
+**Versão:** 3 · **Última atualização:** 2026-12-09 · **Status:** 🟢 Estável
 
 ---
 
@@ -17,12 +17,12 @@
 > O produto é identificado por **Código do Produto** (obrigatório e único) e por
 > **Descrição em Português** (obrigatória); os demais campos são opcionais.
 
-- **Código do Produto:** texto, **obrigatório** e **único** (UNIQUE no banco) — chave primária de negócio; usado como critério de upsert na importação e como referência em pedidos, campanhas e kit. Sistema rejeita criação/edição com código já existente entre produtos ativos.
-- **Descrição (PT):** texto, **obrigatória** — rótulo principal do produto em todo o sistema; exibida na listagem, pedidos e portal do cliente.
+- **Código do Produto:** texto, **obrigatório** e **único** (UNIQUE no banco) — chave primária de negócio; usado como critério de upsert na importação e como referência em pedidos, campanhas e kit. Sistema rejeita criação/edição com código já existente ("Já existe um produto com este código.") — *(mensagem implementada em 2026-12-09; antes o erro vinha cru do banco)*. **Atenção:** o `UNIQUE` do banco vale para **todos** os produtos, ativos ou inativos — um código de produto inativo não pode ser reaproveitado (reative-o ou use outro código).
+- **Descrição (PT):** texto, **obrigatória** (validada no servidor desde 2026-12-09) — rótulo principal do produto em todo o sistema; exibida na listagem, pedidos e portal do cliente.
 - **Descrição (EN) / Descrição (ES):** texto, opcionais — usadas na área admin para referência interna multilíngue.
 - **Código de Barras:** texto, opcional.
 - **Nuance:** texto, opcional — variação/cor do produto.
-- **NCM:** FK para `ncm` (ativos), opcional — vínculo fiscal; sem NCM as alíquotas fiscais são zero no Detalhamento Fiscal.
+- **NCM:** FK para `ncm`, opcional — vínculo fiscal; sem NCM as alíquotas fiscais são zero no Detalhamento Fiscal. O select lista os NCMs **ativos** e, para não perder o vínculo ao editar, os inativos ainda referenciados por algum produto (marcados "(inativo)"); ver `ncm-spec.md#excluir`.
 - **CEST:** texto, opcional — pode ser informado diretamente no produto, independentemente do CEST do NCM vinculado.
 - **Status:** `ativo` | `inativo` — default `ativo`.
 
@@ -47,7 +47,7 @@
 > O Múltiplo define a quantidade mínima vendável por embalagem; o pedido
 > aceita apenas múltiplos desse valor.
 
-- **Múltiplo:** inteiro, **mínimo 1**, default `1` — exibido como badge na tela de pedido quando > 1; a quantidade total do item no pedido é sempre `qtd_visual × múltiplo`.
+- **Múltiplo:** inteiro, **mínimo 1** (forçado no servidor desde 2026-12-09; valores menores viram 1), default `1` — exibido como badge na tela de pedido quando > 1; a quantidade total do item no pedido é sempre `qtd_visual × múltiplo`.
 - **Valor 1:** produto sem restrição de embalagem (unidade avulsa).
 
 ---
@@ -81,7 +81,7 @@
 > O Preço Padrão é gerenciado inline no formulário de produto; os demais
 > preços (Network, Auxiliar, Dólar, Euro) são gerenciados em Tabela de Preços.
 
-- **Preço Padrão (`preco_padrao`):** decimal, opcional na criação — armazenado em `tabela_precos`; quando preenchido no formulário de produto, faz upsert em `tabela_precos`. Produto sem preço cadastrado exibe zero na listagem.
+- **Preço Padrão (`preco_padrao`):** decimal, opcional na criação — armazenado em `tabela_precos`; quando preenchido no formulário de produto, faz upsert em `tabela_precos`. Produto sem preço cadastrado exibe zero na listagem. **Valor negativo é rejeitado** no servidor ("Preço Padrão não pode ser negativo."). O upsert usa `INSERT … ON DUPLICATE KEY UPDATE` (a linha de `tabela_precos` é única por produto — ver `tabela-precos-spec.md`).
 - **Demais preços:** Network, Auxiliar, Dólar e Euro são editados exclusivamente em `admin/cadastros/tabela-precos.php` — fora do escopo deste CRUD.
 
 ---
@@ -96,6 +96,7 @@
 - **Aba KIT:** exibida no modal apenas quando o campo Grupo normalizar para `"KIT"` — aparece dinamicamente ao digitar o grupo em novo produto, e ao abrir a edição de produto KIT.
 - **Adicionar componente:** autocomplete por código ou descrição filtrando apenas produtos **ativos**; componente já presente na composição não aparece nas sugestões (evita duplicata).
 - **Campos por componente:** Código do Produto (obrigatório via autocomplete), Nome (snapshot do nome atual), Quantidade (inteiro, mínimo 1, default 1).
+  - **Estado atual (a mudar):** a quantidade é decimal (`kit_composicao.qtd DECIMAL(10,2)`; vírgula aceita) e qualquer valor ≤ 0 vira 1 — não força inteiro.
 - **Substituição completa:** ao salvar, todos os registros de `kit_composicao` para o `kit_codigo` são apagados e reinseridos — simplifica a edição; a quantidade é editável diretamente na tabela antes de salvar.
 - **Nome do componente:** resolvido pelo nome atual do produto; se o produto componente for renomeado, o nome atualizado é exibido (com fallback ao snapshot gravado em `kit_composicao.nome`).
 - **Produto não-KIT editado para KIT:** ao trocar o grupo para KIT, a aba aparece e a composição começa vazia.
@@ -169,15 +170,17 @@
 
 ### Regra definida
 > A exclusão é sempre um soft delete (`status = inativo`), bloqueada se o
-> produto estiver vinculado a pedidos ativos.
+> produto estiver vinculado a pedidos ativos. *(Implementado em 2026-12-09; antes era `DELETE` físico, que também apagava a `kit_composicao`.)*
 
 - **Comportamento:** a ação marca o registro como `status = 'inativo'` — preserva o histórico em pedidos já emitidos e mantém os dados disponíveis para exportação e auditoria.
 - **Bloqueio:** se existir ao menos um pedido com `status` ativo (`comercial`, `financeiro` ou `faturamento`) referenciando o produto, a exclusão é **bloqueada** com mensagem de erro. Pedidos já `faturado` ou `cancelado` não impedem a exclusão.
 - **Aviso:** quando não houver bloqueio, exibe confirmação antes de efetivar o soft delete.
 - **`kit_composicao`:** não é apagada no soft delete — o produto pode ser reativado e retomar sua composição.
 - **Produto inativo em KIT:** ao montar o autocomplete de componentes de KIT, apenas produtos **ativos** aparecem nas sugestões; composições que já referenciam um produto inativo permanecem gravadas, mas o produto inativo fica visível na composição com indicação de status.
+  - **Estado atual (a mudar):** a composição mostra o componente inativo sem indicação de status.
 - **Listagem:** produtos com `status = 'inativo'` somem do filtro padrão; reaparecem ao filtrar por "Inativo" ou "Todos".
-- **Impacto em Legados:** o protótipo usava hard delete sem coluna `status` em `produtos`; a coluna `status` já existe — nenhuma migration adicional necessária para o soft delete.
+- **Reativar:** editar o produto e trocar o Status para `ativo` (filtro "Inativo" na listagem para localizá-lo).
+- **Impacto em Legados:** produtos já excluídos antes de 2026-12-09 foram apagados de fato e não voltam; a coluna `status` já existia — nenhuma migration necessária.
 
 ---
 
@@ -191,7 +194,9 @@
 - [ ] Dado a listagem sem filtros aplicados, quando a tela carrega, então exibe apenas produtos ativos, agrupados por Linha e ordenados por Descrição PT.
 - [ ] Dado um produto vinculado a pedido com status `comercial`, quando o usuário tenta excluir, então o sistema bloqueia com mensagem de erro — o soft delete não é efetuado.
 - [ ] Dado um produto sem pedidos ativos (ou com pedidos apenas `faturado`/`cancelado`), quando o usuário confirma a exclusão, então o produto recebe `status = inativo` e some da listagem padrão; a composição em `kit_composicao` permanece intacta.
-- [ ] Dado produto sem Preço Padrão informado na criação, quando salvo, então o produto é criado sem registro em `tabela_precos` e exibe zero na listagem — não bloqueia.
+- [ ] Dado um Preço Padrão `-1`, quando o produto é salvo, então é rejeitado com "Preço Padrão não pode ser negativo."; com Múltiplo `0`, o produto é gravado com Múltiplo `1`.
+- [ ] Dado um produto sem Descrição (PT) ou sem Código, quando salvo, então é rejeitado com mensagem de campo obrigatório.
+- [ ] Dado um produto sem Preço Padrão informado na criação, quando salvo, então o produto é criado sem registro em `tabela_precos` e exibe zero na listagem — não bloqueia.
 - [ ] Dado uma planilha com coluna AO = `"3304.20"`, quando importada, então o NCM é localizado pelo código normalizado `"330420"`; se não encontrado, cria NCM mínimo.
 - [ ] Dado uma linha da planilha sem Código e sem Descrição PT, quando importada, então é ignorada e contabilizada no relatório.
 
@@ -236,3 +241,4 @@ Nenhuma pendência aberta — todas as decisões deste documento foram fechadas 
 |---|---|---|
 | 1 | 2026-08-04 | Criação inicial — spec do CRUD de Produtos, derivado do código do protótipo (`admin/cadastros/produtos.php`) e dos docs `produtos.md`, `tabela-precos.md`, `../06-pedidos.md`. 2 pendências identificadas. |
 | 2 | 2026-08-04 | Pendências fechadas: Código do Produto UNIQUE entre ativos; exclusão sempre soft delete bloqueado por pedido ativo (`comercial`/`financeiro`/`faturamento`), `kit_composicao` preservada. Status → 🟢 Estável. |
+| 3 | 2026-12-09 | Decisões da v1 **implementadas**: exclusão como soft delete bloqueado por pedido em andamento (`comercial`/`financeiro`/`faturamento`); validações no servidor de Código/Descrição PT obrigatórios, código duplicado com mensagem própria e Múltiplo ≥ 1. Documentados o preço padrão negativo rejeitado (2026-08-05), o `UNIQUE` valendo também para inativos, NCM inativo no select e a importação buscando NCM só entre ativos. Marcados "Estado atual (a mudar)": quantidade do KIT decimal e componente inativo sem indicação. |

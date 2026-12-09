@@ -12,7 +12,7 @@
 > de `tabela_precos`), que é uma regra independente documentada em
 > `tabela-precos-spec.md#cambio`.
 
-**Versão:** 1 · **Última atualização:** 2026-08-04 · **Status:** 🟢 Estável
+**Versão:** 2 · **Última atualização:** 2026-12-08 · **Status:** 🟡 Em definição
 
 ---
 
@@ -80,7 +80,11 @@
 - **Chamada:** `admin/novo-pedido.php` e `cliente/novo-pedido.php` chamam `cotacaoDia($cli['moeda'] ?? 'BRL')` na criação, exceto quando `tipoVenda === 'bonificacao'` — nesse caso `cotacaoPedido` é forçado a `null` sem chamar a função.
 - **Congelamento:** o valor retornado é gravado em `pedidos.cotacao` no `INSERT`; alterações posteriores na cotação (automática ou manual) **não** afetam pedidos já criados.
 - **BRL:** `cotacaoDia('BRL')` sempre retorna `null` (moeda não é USD/EUR); `pedidos.cotacao` fica `null`/vazio para pedidos em BRL.
-- **Impacto em Legados:** pedidos criados em dias com falha total da API (sem cache anterior) ficam com `cotacao` vazia — tratado na exibição, ver regra de Exibição/Conversão.
+- **Item adicionado a pedido existente** (`admin/pedido.php`): o novo item **copia** a `cotacao` do pedido original, sem consultar `cotacaoDia()` — o lote inteiro fica com a mesma taxa.
+- **Pedido bonificado automático** (`criarPedidoBonificado()`: bônus de campanha, MA, exportação): grava `cotacao = null` — o valor já fica na moeda do cliente e bonificação não é convertida.
+- **Importa Pedido do A&M** (`criarPedidoImportadoAEM()`): deve gravar `cotacaoDia($moeda)` quando a moeda do cliente for **USD ou EUR** (cliente de exportação), mesmo critério do novo pedido; em BRL fica `null`. *(Decidido em 2026-12-08.)*
+- **Estado atual (a mudar):** a importação do A&M **não grava** `cotacao` em nenhum caso — pedido de cliente USD/EUR importado fica sem taxa e cai na regra de [Conversão em Somatórios](#somatorios).
+- **Impacto em Legados:** pedidos criados em dias com falha total da API (sem cache anterior) e pedidos USD/EUR importados do A&M ficam com `cotacao` vazia — ver [Exibição](#exibicao), [Somatórios](#somatorios) e a [pendência de pedidos sem cotação](#pendencias).
 
 ---
 
@@ -93,8 +97,22 @@
 
 - **`cotacaoExibicaoPedido($moeda, $cotacaoPedido)`:** se `$cotacaoPedido > 0`, retorna `['taxa' => $cotacaoPedido, 'fallback' => false]` (usa o valor congelado do pedido). Se `$cotacaoPedido` estiver vazio/zerado, cai para `cotacaoDia($moeda)` atual e marca `fallback => true`. Para moeda `BRL`, retorna `null` sempre.
 - **Sem taxa disponível:** se nem o pedido nem `cotacaoDia()` tiverem valor (`fallback` também `≤ 0`), retorna `null` e a tela não exibe conversão.
-- **Telas que consomem:** `admin/dashboard.php`, `admin/pedidos.php` (listagem), `admin/pedido.php` (detalhe — topo e rodapé), `admin/relatorios/status-pedidos.php`.
+- **Telas que consomem:** `admin/dashboard.php`, `admin/pedidos.php` (listagem), `admin/pedido.php` (detalhe — topo e rodapé), `admin/relatorios/status-pedidos.php` (linha de cada pedido).
 - **Impacto em Legados:** pedidos antigos sem `cotacao` gravada (criados antes desta coluna existir, ou em dia de falha total da API) exibem a conversão com `fallback => true`, usando a cotação **atual** em vez da cotação do dia da venda — a tela pode sinalizar esse caso como aproximado.
+
+---
+
+## Conversão em Somatórios <a name="somatorios"></a>
+
+### Regra definida
+> Totais em BRL somam `valor_total × cotacao` dos pedidos em USD/EUR; pedido
+> sem cotação gravada entra **1:1** (sem conversão), sem fallback para a
+> cotação atual.
+
+- **Fórmula:** `valor_total * (CASE WHEN moeda <> 'BRL' AND cotacao > 0 THEN cotacao ELSE 1 END)` — em SQL nos agregados; a mesma lógica em PHP no desconto Pix.
+- **Onde se aplica:** relatórios de faturamento (`admin/relatorios/faturamento-*.php`) e totais de `status-pedidos.php`; Bônus de Desempenho (`admin/cadastros/bonus-desempenho.php`) e Bônus MA (`admin/cadastros/bonus-ma.php`); dashboard do cliente e faturamento do cliente em `cliente/novo-pedido.php` e no menu (`layout/header.php`); desconto Pix de 5% sobre o total do lote (`recalcularDescontoPix()` em `admin/pedido.php`).
+- **Diferença em relação à exibição:** a tela de detalhe usa a cotação atual como fallback ([Exibição](#exibicao)); os somatórios não — o mesmo pedido sem cotação aparece convertido no detalhe e sem conversão nos totais.
+- **Impacto em Legados:** pedidos USD/EUR sem `cotacao` inflam/reduzem os totais em BRL (US$ 1.000 contam como R$ 1.000). Ver [pendência](#pendencias).
 
 ---
 
@@ -124,13 +142,19 @@
 - [ ] Dado um pedido já criado com `cotacao` gravada, quando o câmbio do dia muda posteriormente, então a exibição desse pedido continua usando a `cotacao` congelada (`fallback => false`).
 - [ ] Dado um pedido antigo sem `cotacao` gravada, quando exibido em `admin/pedido.php`, então `cotacaoExibicaoPedido()` usa a cotação atual como fallback (`fallback => true`).
 - [ ] Dado nenhum cache anterior em `configuracoes` e falha total da API, quando `cotacaoDia('EUR')` é chamada, então retorna `null`.
+- [ ] Dado um item adicionado em `admin/pedido.php` a um pedido em USD com `cotacao` gravada, quando o item é criado, então recebe a mesma `cotacao` do pedido original.
+- [ ] Dado um pedido bonificado criado por `criarPedidoBonificado()`, quando gravado, então `pedidos.cotacao` é `null`.
+- [ ] Dado um cliente com moeda EUR, quando um pedido é importado do A&M, então `pedidos.cotacao` recebe `cotacaoDia('EUR')` *(a implementar)*.
+- [ ] Dado um pedido USD sem `cotacao`, quando somado em um relatório de faturamento, então entra com fator 1 (comportamento atual).
 
 ---
 
 ## Dependências e Impactos Cruzados
 
 - **Tabela de Preços** (`tabela-precos-spec.md`): hospeda a UI do botão "Buscar cotação" (`admin/cadastros/tabela-precos.php?cotacao=1`); Câmbio de Segurança é regra separada e permanece naquele documento.
-- **Pedidos** (`../06-pedidos.md`): `admin/novo-pedido.php` e `cliente/novo-pedido.php` chamam `cotacaoDia()` na criação; `pedidos.cotacao` é a coluna congelada consumida por este spec.
+- **Pedidos** (`../06-pedidos.md`): `admin/novo-pedido.php` e `cliente/novo-pedido.php` chamam `cotacaoDia()` na criação; `pedidos.cotacao` é a coluna congelada consumida por este spec. Inclusão de item em `admin/pedido.php` copia a cotação do pedido; o desconto Pix usa a conversão de [Somatórios](#somatorios).
+- **Importa Pedido A&M** (`campanhas-spec.md#avaliacao-am`, `criarPedidoImportadoAEM()`): passa a gravar a cotação para clientes USD/EUR.
+- **Relatórios e bônus** (`../07-relatorios.md`, `bonus-desempenho.md`, `bonus-material-apoio.md`): consomem a conversão de [Somatórios](#somatorios).
 - **Multimoeda e i18n** (`../11-multimoeda-e-i18n.md`): conversão de totais em BRL (`valor_total * cotacao`) usada em dashboards/relatórios depende de `pedidos.cotacao`, documentado aqui.
 - **Configurações** (`configuracoes`): `cotacao_usd`, `cotacao_eur`, `cotacao_data`, `cotacao_atualizado` são chaves globais compartilhadas via `getConfig()`/`setConfig()` — as mesmas chaves usadas pelo Câmbio de Segurança são **distintas** (`dolar_seguranca`/`euro_seguranca`), sem sobreposição.
 - **Integrações** (`../13-integracoes.md`): referência geral à AwesomeAPI como integração externa do sistema.
@@ -144,14 +168,19 @@
 - **Atualização Manual:** botão força nova consulta ignorando cache, feedback visual com spinner — → [Ir para Regra](#manual)
 - **Falha e Fallback:** cache anterior preservado em qualquer falha, `cotacaoDia()` reaproveita último valor mesmo de dia anterior — → [Ir para Regra](#falha)
 - **Uso em Pedidos:** `cotacaoDia()` na criação, congelado em `pedidos.cotacao`, bonificação sempre `null` — → [Ir para Regra](#uso-pedidos)
+- **Uso em Pedidos (2026-12-08):** item adicionado copia a cotação do pedido; bonificado automático sem cotação; importação A&M grava cotação para cliente USD/EUR (a implementar) — → [Ir para Regra](#uso-pedidos)
 - **Exibição e Conversão:** prioriza cotação congelada do pedido; fallback à cotação atual quando ausente, com flag `fallback` — → [Ir para Regra](#exibicao)
+- **Conversão em Somatórios:** `valor_total × cotacao`, pedido sem cotação entra 1:1 — → [Ir para Regra](#somatorios)
 - **Distinção do Câmbio de Segurança:** valores independentes por design; câmbio de segurança documentado em `tabela-precos-spec.md#cambio` — → [Ir para Regra](#distincao)
 
 ---
 
-## Pendências para decidir
+## Pendências para decidir <a name="pendencias"></a>
 
-Nenhuma pendência aberta — documento extraído de comportamento já implementado e decidido (ver Changelog).
+- [ ] **Pedidos USD/EUR sem cotação gravada** — hoje o detalhe converte pela cotação atual e os somatórios contam 1:1. Como unificar?
+  - **(a) Proposta (recomendada):** correção única que grava em cada pedido sem cotação a taxa **do dia do pedido** (AwesomeAPI tem histórico diário: `/json/daily/USD-BRL/?start_date=…&end_date=…`), somada à correção da importação A&M ([Uso em Pedidos](#uso-pedidos)). Sem pedidos sem cotação, as duas regras passam a dar o mesmo resultado e o fallback vira só proteção.
+  - (b) Somatórios passam a usar o mesmo fallback da exibição (cotação atual) — mais simples, mas o valor de pedidos antigos muda a cada dia.
+  - (c) Manter como está.
 
 ---
 
@@ -160,3 +189,4 @@ Nenhuma pendência aberta — documento extraído de comportamento já implement
 | Versão | Data | O que mudou |
 |---|---|---|
 | 1 | 2026-08-04 | Criação inicial — spec extraído da seção "Cotação do Dia" de `tabela-precos-spec.md` (v2), detalhado a partir do código de `config.php` (`buscarCotacaoAPI()`, `cotacaoDia()`, `cotacaoExibicaoPedido()`) e `admin/cadastros/tabela-precos.php`. Câmbio de Segurança permanece em `tabela-precos-spec.md#cambio`. |
+| 2 | 2026-12-08 | Revisão conforme produção: documentados a cópia da cotação ao adicionar item (`admin/pedido.php`), o bonificado automático sem cotação, a importação do A&M (hoje sem cotação; decidido gravar para cliente USD/EUR) e a nova seção [Conversão em Somatórios](#somatorios) (1:1 sem cotação). Aberta a pendência de pedidos sem cotação, com proposta. Status → Em definição. |

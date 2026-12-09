@@ -7,11 +7,11 @@
 > `../13-integracoes.md`, `produtos-spec.md`, `canal-venda-spec.md`.
 > **Escopo:** cadastro de campanhas do Comercial (`admin/cadastros/campanhas.php`), a avaliação das
 > campanhas nos pedidos do SisPed e o uso das mesmas campanhas sobre pedidos do A&M (Análise
-> Financeira e "Importa Pedido"). O cadastro antigo de campanhas do A&M (`campanhas_am`), usado
-> só pelo "Importa Pedido BF", fica fora deste documento (ver [Pendências](#pendencias)).
+> Financeira e "Importa Pedido"). O cadastro antigo de campanhas do A&M (`campanhas_am`) fica fora
+> deste documento — o "Importa Pedido BF" que o usava foi removido em 2026-11-10, mas a margem dos faturados do A&M com "BF" no Obs ainda o consulta (ver [Pendências](#pendencias)).
 > **Acesso ao cadastro:** usuários `comercial`, `supervisor` e `tecnologia da informacao` (`requireComercial()`).
 
-**Versão:** 9 · **Última atualização:** 2026-11-05 · **Status:** 🟡 Em definição
+**Versão:** 10 · **Última atualização:** 2026-12-08 · **Status:** 🟡 Em definição
 
 ---
 
@@ -247,17 +247,18 @@
 ## Importa Pedido (A&M → SisPed) <a name="importa-pedido"></a>
 
 ### Regra definida
-> O botão **"Importa Pedido"** tem o mesmo fluxo do "Importa Pedido BF", mas usa as campanhas do
-> Comercial e avalia **todo** pedido, sem olhar o Obs.
+> O botão **"Importa Pedido"** busca o pedido no A&M, avalia **todo** pedido pelas campanhas do
+> Comercial (sem olhar o Obs) e permite aplicar o % das campanhas no % Diretoria.
 
 - **Prévia:** por item, campanha e % Diretoria esperado; campanhas atingidas (com faixa); bonificações; texto que irá para o Obs do A&M.
+- **Seleção de campanhas** *(2026-10-23)*: a tabela "Campanhas atingidas" tem um checkbox por campanha — todas com % > 0 vêm marcadas, as de 0% ficam desabilitadas. Desmarcar uma campanha zera o % Diretoria dos itens dela (no SisPed e no A&M) e tira o texto dela do Obs; a prévia recalcula na hora. O formulário envia os IDs marcados (`campanhas_sel`); ausente = todas.
 - **"Aplicar descontos de campanha no % Diretoria":** só com esse clique o % Diretoria de cada item é trocado pelo % da campanha; item fora de campanha fica com **0**. Sem o clique, importa com o % Diretoria do A&M — mantém o comportamento anterior para quem não quer mexer.
-- **Recalculado no servidor** na confirmação — não confia no % vindo do navegador.
+- **Recalculado no servidor** na confirmação — não confia no % vindo do navegador; só respeita a lista de campanhas marcadas.
 - **"Gravar também no A&M"** (aparece após aplicar, marcado por padrão, com confirmação): grava o % Diretoria nos itens do pedido do A&M, valida e executa "Conclui Pedido"; registra em `descontos_diretoria_am_logs`.
 - **Bloqueios da importação:** produto não cadastrado, sem valor na tabela de preços ou sem custo na competência do mês.
 - **Observação no pedido do SisPed:** `"Importado do sistema A&M — Pedido Nº X"` (sem a tag "(BF)").
-- **"Importa Pedido BF":** inalterado — continua com `campanhas_am` e o filtro "BF" no Obs.
-- **Impacto em Legados:** pedidos importados antes desta mudança não são reprocessados.
+- **"Importa Pedido BF":** **removido em 2026-11-10** (botão, modal, prévia `&bf=1` e gravação da tag "(BF)"). O "Importa Pedido" cobre os casos do BF.
+- **Impacto em Legados:** pedidos importados antes desta mudança não são reprocessados. Pedidos importados pelo BF até 2026-11-10 mantêm a observação `"Importado do sistema A&M (BF) — Pedido Nº X"`.
 
 ---
 
@@ -383,7 +384,7 @@
 - **Avaliação A&M:** mesmas campanhas do Comercial; canal pelo "Pedido Accademia"; só % Diretoria comparado; sem filtro "BF" — *Usuário* → [Ir para Regra](#avaliacao-am)
 - **Critério por valor no A&M:** "Valor Total" do item no pedido do A&M (modelo antigo) — *Usuário, 2026-10-20* → [Ir para Regra](#avaliacao-am)
 - **Análise Financeira:** check 4 com motivos por item; botões verdes/vermelhos; condições clicáveis; campanhas não atingidas visíveis — *Usuário* → [Ir para Regra](#analise-financeira)
-- **Importa Pedido:** mesmo fluxo do BF com campanhas do Comercial, todo pedido; % só aplicado com "Aplicar"; BF inalterado — *Usuário* → [Ir para Regra](#importa-pedido)
+- **Importa Pedido:** campanhas do Comercial, todo pedido; % só aplicado com "Aplicar"; seleção de campanhas por checkbox; BF removido em 2026-11-10 — *Usuário* → [Ir para Regra](#importa-pedido)
 - **Obs no A&M:** substitui o Obs pelo `obs_am` das campanhas atingidas, `{pct}` = % atingido, sem prefixo; vazio = não mexe — *Usuário* → [Ir para Regra](#obs-am)
 - **Pedido importado do A&M:** edição no admin não aplica desconto de campanha (evita dobro) — *Usuário, 2026-10-20* → [Ir para Regra](#pedido-sisped)
 - **Edição de pedido:** portal e admin preservam o % dos itens existentes sem mudança de qtd; recalculam itens novos ou com qtd alterada — *Usuário, 2026-10-20* → [Ir para Regra](#pedido-sisped)
@@ -403,16 +404,18 @@
 - **Nome + ID:** a pergunta passa a ser "Qual o nome da campanha?" (único, até 50 caracteres); cada campanha tem um ID numérico fixo (`campanha_num`) — *Usuário, 2026-11-05* → [Ir para Regra](#cabecalho)
 - **Duplicar campanha:** cópia completa como campanha nova, nome "(cópia)", novo ID — *Usuário, 2026-11-05* → [Ir para Regra](#formulario)
 - **Limite por valor (selecionável) no A&M:** valor do item no pedido do A&M — *Usuário, 2026-11-05* → [Ir para Regra](#avaliacao-am)
-- **`campanhas_am` / Importa Pedido BF:** mantidos por enquanto, desativados depois — *Usuário, 2026-11-05* → [Ir para Regra](#pendencias)
+- **Importa Pedido BF:** removido em 2026-11-10; `campanhas_am` aguarda decisão de remoção — *Usuário* → [Ir para Regra](#pendencias)
 - **Obs no A&M — limite:** 50 caracteres; texto maior é cortado em 50 com aviso antes de gravar — *Usuário, 2026-10-20* → [Ir para Regra](#obs-am)
 
 ---
 
 ## Pendências para decidir <a name="pendencias"></a>
 
-Nenhuma pendência em aberto. Decididas em 2026-11-05 (ainda **não implementadas**):
+- [ ] **Cadastro antigo `campanhas_am`:** com o "Importa Pedido BF" removido (2026-11-10), a tela `admin/financeiro/campanhas-am.php` ficou sem link no menu (só por URL). O cadastro **ainda é usado** pelo relatório de margem dos faturados do A&M (`margemSepararCampanha()` → `campanhasAmAvaliarPedido()`), apenas para pedidos com "BF" no Obs. Manter até esse uso acabar, ou migrar esses pedidos para as campanhas do Comercial e então remover a tela, as funções, as tabelas `campanhas_am*` e o arquivo-semente `campanhas-am-dados.php`?
 
-- [x] Cadastro antigo `campanhas_am` e "Importa Pedido BF": **ficam como estão por enquanto** e serão **desativados depois**, quando o "Importa Pedido" com as campanhas do Comercial cobrir todos os casos do BF.
+Decididas (ainda **não implementadas**, salvo indicação):
+
+- [x] "Importa Pedido BF": desativado depois que o "Importa Pedido" cobrisse os casos do BF — *2026-11-05*. **Implementado em 2026-11-10** (botão removido).
 - [x] Limite por valor da bonificação selecionável na Análise Financeira: **valor do item no A&M** → [Avaliação sobre pedidos do A&M](#avaliacao-am).
 - [x] Aprovação — aprovador **fixo em Configurações**; grupo = **tipo de acesso**; campanha aprovada **não se edita**, só o período (com histórico e nova aprovação, valendo o período antigo enquanto isso); **inativar livre, reativar com aprovação**; aviso por **lista de pendentes + aviso no painel** → [Aprovação da campanha](#aprovacao).
 
@@ -431,3 +434,4 @@ Nenhuma pendência em aberto. Decididas em 2026-11-05 (ainda **não implementada
 | 7 | 2026-11-04 | **Vários canais de venda por campanha** (tabela `campanha_canais`, botão "Adicionar canal" no assistente, um selo por canal na listagem; `campanhasCanais()` / `campanhaCanaisIds()`, `campanhaValeParaCliente()` e `_campValeCliente()` aceitam qualquer canal da lista; campanhas antigas usam `canal_venda_id`). Listagem: **agendada não fica mais esmaecida**. Implementado. |
 | 8 | 2026-11-05 | **Aprovação da campanha:** toda campanha criada é submetida a um usuário ou grupo aprovador; pendente/reprovada é ignorada em toda avaliação; registro de quem aprovou/reprovou e motivo; quem cria não aprova; legadas entram aprovadas. Pendentes: onde definir o aprovador, o que é grupo, edição, aviso e reativação. **Não implementado.** |
 | 9 | 2026-11-05 | **Nome + ID:** "Qual o código da campanha?" vira "Qual o nome da campanha?" (único, até 50 caracteres); novo **ID** fixo por campanha (`campanhas.campanha_num`, sequencial, exibido como `#N`; existentes numeradas pela ordem de criação). **Duplicar campanha** (botão na listagem, cópia como nova). Implementados. **Pendências resolvidas** (não implementadas): aprovador fixo em Configurações; grupo = tipo de acesso; aprovada não se edita, só o período (histórico + nova aprovação, vale o antigo até lá); inativar livre, reativar com aprovação; aviso por lista + painel; limite por valor do selecionável = valor do item no A&M; `campanhas_am`/BF mantidos e desativados depois. |
+| 10 | 2026-12-08 | Revisão conforme produção: "Importa Pedido BF" removido (2026-11-10); seleção de campanhas por checkbox no "Importa Pedido" (2026-10-23); nova pendência sobre o cadastro `campanhas_am` (tela sem link; ainda usado na margem dos faturados com Obs "BF"). |

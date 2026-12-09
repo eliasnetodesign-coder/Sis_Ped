@@ -9,7 +9,7 @@
 > `bonus-desempenho.md` (spec própria ainda não criada); aqui documentamos
 > apenas como a Meta é lida e exibida por aquela tela.
 
-**Versão:** 2 · **Última atualização:** 2026-08-13 · **Status:** 🟢 Aprovado
+**Versão:** 3 · **Última atualização:** 2026-12-09 · **Status:** 🟢 Aprovado
 
 ---
 
@@ -35,6 +35,7 @@
 > (upsert) em vez de criar um duplicado.
 
 - **Constraint implementada:** `UNIQUE KEY cliente_trimestre_ano_unique (cliente_id, trimestre, ano)` na tabela `metas`, aplicada via migração automática idempotente em `config.php` (mesmo mecanismo — `try/ALTER TABLE` a cada conexão, erro silenciado — descrito em `../12-banco-de-dados.md`), e upsert (`INSERT ... ON DUPLICATE KEY UPDATE meta_cliente=VALUES(meta_cliente)`) na ação `criar` de `admin/cadastros/metas.php` — mesmo padrão já adotado em `tabela_precos.produto_id` (ver `tabela-precos-spec.md`).
+- **Edição para uma combinação já existente** *(implementado em 2026-12-09)*: editar uma meta mudando cliente/trimestre/ano para uma combinação que já tem meta é rejeitado com "Já existe uma meta deste cliente para este trimestre/ano." (antes o usuário via o erro SQL cru da `UNIQUE KEY`); só o `criar` faz upsert.
 - **Motivo da mudança:** `bonus-desempenho.php` faz `LEFT JOIN metas m ON m.cliente_id=c.id AND m.trimestre=? AND m.ano=?` sem agregação — duas metas para o mesmo cliente/trimestre duplicam a linha desse cliente na tela de Bônus de Desempenho, inflando a contagem de clientes e os totais do rodapé.
 - **Impacto em Legados:** a `ALTER TABLE ... ADD UNIQUE KEY` roda automaticamente a cada conexão, mas falha silenciosamente (padrão do mecanismo de migração) se já existirem metas duplicadas na base — nesse caso a constraint **não** é criada até que os duplicados existentes sejam consolidados manualmente (manter a de maior `id`, por exemplo). Ou seja: bases limpas ganham a proteção automaticamente; bases com duplicidade legada continuam desprotegidas até limpeza manual.
 
@@ -127,8 +128,9 @@ Nenhuma pendência aberta no momento. As duas questões anteriores foram decidid
 
 | Versão | Data | O que mudou |
 |---|---|---|
-| 2 | 2026-08-13 | Resolvidas as 2 pendências da v1. (1) Validação de valor negativo: decidido rejeitar no servidor — implementado em `admin/cadastros/metas.php` (exceção antes do `INSERT`/`UPDATE` quando `meta_cliente < 0`) e reforçado com `min="0"` no formulário. (2) Vínculo Meta × Bônus: confirmado que a Meta permanece puramente informativa, não entra na fórmula do Valor BD. Também implementada a constraint `UNIQUE KEY cliente_trimestre_ano_unique (cliente_id, trimestre, ano)` (migração automática em `config.php`) com upsert (`ON DUPLICATE KEY UPDATE`) na ação `criar`, fechando a lacuna entre a regra já definida na v1 e o código. |
 | 1 | 2026-08-07 | Criação inicial — spec do CRUD de Metas, derivada do código atual (`admin/cadastros/metas.php`, `admin/cadastros/bonus-desempenho.php`, `config.php`) e do resumo `metas.md`. Decisão nova: constraint `UNIQUE (cliente_id, trimestre, ano)` com upsert. 2 pendências identificadas (validação de valor negativo; vínculo real entre meta e cálculo do bônus). |
+| 2 | 2026-08-13 | Resolvidas as 2 pendências da v1. (1) Validação de valor negativo: decidido rejeitar no servidor — implementado em `admin/cadastros/metas.php` (exceção antes do `INSERT`/`UPDATE` quando `meta_cliente < 0`) e reforçado com `min="0"` no formulário. (2) Vínculo Meta × Bônus: confirmado que a Meta permanece puramente informativa, não entra na fórmula do Valor BD. Também implementada a constraint `UNIQUE KEY cliente_trimestre_ano_unique (cliente_id, trimestre, ano)` (migração automática em `config.php`) com upsert (`ON DUPLICATE KEY UPDATE`) na ação `criar`, fechando a lacuna entre a regra já definida na v1 e o código. |
+| 3 | 2026-12-09 | Revisão conforme produção: spec já refletia o código; adicionada a mensagem própria para edição que colide com meta existente (implementada nesta data). |
 
 ---
 
