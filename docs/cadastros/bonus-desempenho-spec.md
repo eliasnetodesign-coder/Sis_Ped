@@ -3,7 +3,7 @@
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
 > Relacionado: `metas-spec.md` (a Meta aparece na tela, só como referência), `clientes-spec.md`
-> (`bonus_desempenho`, o % do bônus), `concessao-creditos.md` (o crédito gerado), `../10-regras-de-negocio.md`,
+> (`bonus_desempenho`, o % do bônus), `concessao-creditos-spec.md` (o crédito gerado), `../10-regras-de-negocio.md`,
 > `cotacao-cambio-spec.md` (conversão do faturamento para BRL), `../12-banco-de-dados.md`.
 > **Escopo:** a tela `admin/cadastros/bonus-desempenho.php` — apuração **trimestral** do Bônus de Desempenho
 > (BD) por cliente, aprovação em duas etapas (Comercial → Financeiro) e geração do crédito na área do cliente.
@@ -97,7 +97,7 @@
 - **Aprovar (Financeiro):** o crédito recebe **exatamente o valor congelado pelo Comercial**; só se o log do Comercial for antigo e não tiver valor, é recalculado no ato. Sem crédito do trimestre → cria em `creditos` (valor, data de hoje, `usuario_id` = quem aprovou, observação interna "Gerado automaticamente pelo Bônus de Desempenho.") e grava `creditos_logs` com `aprovado`. Com crédito já existente → atualiza o valor para `MAIOR(novo valor, valor já utilizado)` e a data para hoje (**nunca fica abaixo do que o cliente já usou**) e grava outro log `aprovado`.
 - **Reprovar:** se já existe o crédito do trimestre, grava `creditos_logs` com `reprovado`, o que o **oculta** da área do cliente; o registro e o valor permanecem. Sem crédito prévio, nada além do log do bônus.
 - **Comercial desfaz ou refaz depois do Financeiro** *(decidido em 2026-12-09; implementado)*: se o Comercial **reprova** e já existe crédito ativo do trimestre, o crédito é **ocultado** (log `reprovado` em `creditos_logs`: o cliente deixa de ver e de usar; o registro e o valor permanecem no banco e na Concessão de Créditos), como na reprovação do Financeiro — evita crédito utilizável com a linha mostrando "Reprovado no Comercial". Se o Comercial **reaprova** e o último log do Financeiro continua `aprovado`, o crédito é **reativado** (log `aprovado`); se o Financeiro estiver reprovado ou sem decisão, nada é reativado. Regra resultante: o crédito só fica visível com **Comercial e Financeiro aprovados**.
-- **Visibilidade para o cliente:** definida pelo último `creditos_logs` do crédito (ver `concessao-creditos.md`).
+- **Visibilidade para o cliente:** definida pelo último `creditos_logs` do crédito (ver `concessao-creditos-spec.md`).
 - **Valor do crédito × coluna Valor BD:** depois da aprovação do Comercial os dois são o mesmo valor congelado; pedido faturado depois não muda nenhum deles (a dica do selo mostra a diferença). Para refrescar o valor, o Comercial reprova e aprova de novo.
 - **Impacto em Legados:** nenhum.
 
@@ -137,7 +137,7 @@
 
 - **Clientes** (`clientes-spec.md`): `bonus_desempenho` (0–4%) define quem aparece e o %BD; inativar o cliente ou zerar o % tira o cliente da tela, exceto nos trimestres em que ele já tem decisão registrada.
 - **Metas** (`metas-spec.md`): fornece a coluna Meta; só informativa.
-- **Crédito do cliente** (`concessao-creditos.md`, `../10-regras-de-negocio.md`): a aprovação do Financeiro cria/atualiza `creditos` e `creditos_logs`; o crédito é usado no checkout do portal.
+- **Crédito do cliente** (`concessao-creditos-spec.md`, `../10-regras-de-negocio.md`): a aprovação do Financeiro cria/atualiza `creditos` e `creditos_logs`; o crédito é usado no checkout do portal.
 - **Pedidos e Cotação** (`cotacao-cambio-spec.md`): o faturamento depende de `pedidos.status = 'faturado'`, `data_faturamento`, `moeda` e `cotacao`. Os relatórios de faturamento (`../07-relatorios.md`) ainda agrupam pelo `data_pedido` — ver [Pendências](#pendencias); o Bônus de Material de Apoio já usa `data_faturamento`, como o BD.
 - **Contas a receber** (`../08-modulo-financeiro.md`): fonte da Méd. Atrasos (vencimento no trimestre).
 - **Bônus de Material de Apoio** (`bonus-material-apoio-spec.md`): módulo irmão, mensal, com o mesmo padrão de valor congelado (aprovação em etapa única).

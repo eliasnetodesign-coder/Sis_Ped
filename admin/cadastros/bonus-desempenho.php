@@ -114,7 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['acao'] ?? '', ['ap
                 $valor = ($vcv !== false && $vcv !== null) ? round((float)$vcv, 2) : bdCalcValor($cliId, $pTri, $pAno);
                 if ($ex) {
                     // Não reduz abaixo do que já foi utilizado
-                    db()->prepare('UPDATE creditos SET valor=GREATEST(?, valor_utilizado), data=? WHERE id=?')
+                    db()->prepare("UPDATE creditos SET valor=GREATEST(?, valor_utilizado), data=?, status='ativo' WHERE id=?")
                        ->execute([$valor, $hoje, $ex['id']]);
                     $credId = (int)$ex['id'];
                 } else {

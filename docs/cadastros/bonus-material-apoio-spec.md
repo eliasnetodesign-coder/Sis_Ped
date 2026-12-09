@@ -151,6 +151,7 @@
 - [x] **Motivo na reprovação:** decidido em 2026-12-09 — obrigatório (ver [Workflow](#workflow)).
 - [x] **Cliente que perde o MA:** decidido em 2026-12-09 — meses passados listam quem tem decisão registrada (ver [Período e Elegibilidade](#periodo)).
 - [x] **Méd. Atr.:** decidido em 2026-12-09 — limitada ao mês-base (ver [Apuração](#apuracao)).
+- [ ] **Pedido de bonificação cancelado:** ao cancelar (reprovar) o pedido, o saldo do MA usado por ele **não volta** (`bonus_ma_logs.valor_utilizado` só aumenta no pedido). Como em Concessão de Créditos, devolver o saldo ao cancelar? *(Descoberta em 2026-12-09 ao implementar a devolução de crédito; nada foi alterado no código.)*
 - [ ] **Relatórios gerenciais** ainda agrupam o faturado pela data do pedido (ver `bonus-desempenho-spec.md#pendencias`).
 
 ---

@@ -261,20 +261,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } else {
                     db()->prepare('UPDATE pedidos SET status = "reprovado" WHERE id = ?')->execute([$id]);
                 }
-                logPedido($id, $numPed, 'Cancelado', $statusAntes, 'reprovado');
-                flash('danger', 'Pedido cancelado.');
+                $credDev = devolverCreditoPedido($id);
+                logPedido($id, $numPed, 'Cancelado', $statusAntes, 'reprovado',
+                    $credDev > 0 ? 'Crédito devolvido ao saldo: R$ ' . number_format($credDev, 2, ',', '.') : '');
+                flash('danger', 'Pedido cancelado.' . ($credDev > 0 ? ' Crédito de R$ ' . number_format($credDev, 2, ',', '.') . ' devolvido ao saldo do cliente.' : ''));
             }
         } elseif ($action === 'retornar' && $isFinanceiro) {
-            $ped = db()->prepare('SELECT lote_id FROM pedidos WHERE id = ?');
+            $ped = db()->prepare('SELECT lote_id, status FROM pedidos WHERE id = ?');
             $ped->execute([$id]);
             $ped = $ped->fetch();
-            if ($ped['lote_id']) {
-                db()->prepare('UPDATE pedidos SET status = "comercial" WHERE lote_id = ?')->execute([$ped['lote_id']]);
+            // Só retorna pedido em Financeiro/Faturamento (um cancelado já devolveu o crédito e não volta ao fluxo)
+            if (!in_array($ped['status'] ?? '', ['financeiro', 'faturamento'])) {
+                flash('warning', 'Ação não permitida para o status atual.');
             } else {
-                db()->prepare('UPDATE pedidos SET status = "comercial" WHERE id = ?')->execute([$id]);
+                if ($ped['lote_id']) {
+                    db()->prepare('UPDATE pedidos SET status = "comercial" WHERE lote_id = ?')->execute([$ped['lote_id']]);
+                } else {
+                    db()->prepare('UPDATE pedidos SET status = "comercial" WHERE id = ?')->execute([$id]);
+                }
+                logPedido($id, $numPed, 'Retornado ao Comercial', 'financeiro', 'comercial');
+                flash('warning', 'Pedido retornado ao Comercial.');
             }
-            logPedido($id, $numPed, 'Retornado ao Comercial', 'financeiro', 'comercial');
-            flash('warning', 'Pedido retornado ao Comercial.');
         } elseif ($action === 'editar' && $isComercial) {
             $ped = db()->prepare('SELECT p.*, c.desconto_cliente, c.desconto_canal, c.canal_venda_id FROM pedidos p LEFT JOIN clientes c ON c.id = p.cliente_id WHERE p.id = ?');
             $ped->execute([$id]);

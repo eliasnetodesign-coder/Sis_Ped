@@ -16,7 +16,7 @@ Módulo `admin/cadastros/*`. Acesso: `comercial`, `supervisor` ou `tecnologia da
 | **Metas** | `metas.php` | [cadastros/metas-spec.md](cadastros/metas-spec.md) |
 | **Bônus de Desempenho** | `bonus-desempenho.php` | [cadastros/bonus-desempenho-spec.md](cadastros/bonus-desempenho-spec.md) |
 | **Bônus de Material de Apoio** | `bonus-ma.php` | [cadastros/bonus-material-apoio-spec.md](cadastros/bonus-material-apoio-spec.md) |
-| **Concessão de Créditos** | `concessao-creditos.php` | [cadastros/concessao-creditos.md](cadastros/concessao-creditos.md) |
+| **Concessão de Créditos** | `concessao-creditos.php` | [cadastros/concessao-creditos-spec.md](cadastros/concessao-creditos-spec.md) |
 | **Impostos** | `impostos.php` | [cadastros/impostos.md](cadastros/impostos.md) |
 | **Contas a Receber / Pagar (Comercial)** | `contas-receber.php` · `contas-pagar.php` | [cadastros/contas-comercial.md](cadastros/contas-comercial.md) |
 | **Usuários** | `usuarios.php` | [cadastros/usuarios.md](cadastros/usuarios.md) |

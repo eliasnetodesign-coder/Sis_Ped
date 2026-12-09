@@ -170,6 +170,7 @@ function db() {
             try { $pdo->exec("ALTER TABLE bonus_ma_logs ADD COLUMN valor_utilizado DECIMAL(10,2) NOT NULL DEFAULT 0"); } catch (PDOException $e) {}
             try { $pdo->exec("ALTER TABLE bonus_ma_logs ADD COLUMN valor_ma DECIMAL(12,2) NULL DEFAULT NULL"); } catch (PDOException $e) {}
             try { $pdo->exec("ALTER TABLE bonus_ma_logs ADD COLUMN motivo VARCHAR(255) NULL DEFAULT NULL"); } catch (PDOException $e) {}
+            try { $pdo->exec("ALTER TABLE creditos ADD COLUMN status ENUM('ativo','inativo') NOT NULL DEFAULT 'ativo'"); } catch (PDOException $e) {}
             try { $pdo->exec("ALTER TABLE pedidos ADD COLUMN forma_pagamento VARCHAR(60) NULL DEFAULT NULL"); } catch (PDOException $e) {}
             try { $pdo->exec("CREATE TABLE IF NOT EXISTS creditos (
                 id                  INT AUTO_INCREMENT PRIMARY KEY,
@@ -190,8 +191,18 @@ function db() {
                 created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 INDEX idx_credito (credito_id)
             )"); } catch (PDOException $e) {}
+            try { $pdo->exec("ALTER TABLE creditos_logs ADD COLUMN motivo VARCHAR(255) NULL"); } catch (PDOException $e) {}
+            try { $pdo->exec("CREATE TABLE IF NOT EXISTS creditos_edicoes (
+                id           INT AUTO_INCREMENT PRIMARY KEY,
+                credito_id   INT NOT NULL,
+                usuario_nome VARCHAR(100),
+                alteracoes   TEXT NOT NULL,
+                created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_credito (credito_id)
+            )"); } catch (PDOException $e) {}
             try { $pdo->exec("ALTER TABLE creditos ADD COLUMN valor_utilizado DECIMAL(12,2) NOT NULL DEFAULT 0"); } catch (PDOException $e) {}
             try { $pdo->exec("ALTER TABLE pedidos ADD COLUMN credito_utilizado DECIMAL(12,2) NULL DEFAULT NULL"); } catch (PDOException $e) {}
+            try { $pdo->exec("ALTER TABLE pedidos ADD COLUMN credito_devolvido DECIMAL(12,2) NULL DEFAULT NULL"); } catch (PDOException $e) {}
             try { $pdo->exec("ALTER TABLE pedidos ADD COLUMN desconto_pagamento DECIMAL(12,2) NULL DEFAULT NULL"); } catch (PDOException $e) {}
             try { $pdo->exec("ALTER TABLE clientes ADD COLUMN email VARCHAR(120) NULL DEFAULT NULL"); } catch (PDOException $e) {}
             try { $pdo->exec("ALTER TABLE clientes ADD COLUMN senha VARCHAR(255) NULL DEFAULT NULL"); } catch (PDOException $e) {}
@@ -4994,4 +5005,52 @@ function custosInsumosImportarCadastro(string $tipo, array $dados, string $arqui
     $st->execute([$tipo]);
     return ['linhas' => count($dados['linhas']), 'com_compra' => (int)$st->fetchColumn(),
             'grupos' => count(array_unique(array_filter(array_column($dados['linhas'], 'grupo'), 'strlen')))];
+}
+
+/**
+ * Devolve ao saldo do cliente o crédito que um pedido cancelado/reprovado usou.
+ * O consumo é FIFO (mais antigo primeiro) e não guarda quais créditos cada pedido abateu;
+ * por isso a devolução desfaz o consumo na ordem inversa (crédito mais novo com uso primeiro).
+ * Idempotente: pedidos.credito_devolvido marca o valor já devolvido (credito_utilizado é mantido como histórico).
+ * Retorna o valor devolvido (0 se não havia crédito a devolver).
+ */
+function devolverCreditoPedido(int $pedidoId): float {
+    $pdo = db();
+    $st = $pdo->prepare('SELECT lote_id, cliente_id FROM pedidos WHERE id = ?');
+    $st->execute([$pedidoId]);
+    $ped = $st->fetch();
+    if (!$ped) return 0.0;
+
+    // O crédito fica gravado no primeiro item do lote (ou no próprio pedido, se não houver lote)
+    if ($ped['lote_id']) {
+        $q = $pdo->prepare('SELECT id, credito_utilizado FROM pedidos WHERE lote_id = ? AND credito_utilizado > 0 AND credito_devolvido IS NULL LIMIT 1');
+        $q->execute([$ped['lote_id']]);
+    } else {
+        $q = $pdo->prepare('SELECT id, credito_utilizado FROM pedidos WHERE id = ? AND credito_utilizado > 0 AND credito_devolvido IS NULL');
+        $q->execute([$pedidoId]);
+    }
+    $linha = $q->fetch();
+    if (!$linha) return 0.0;
+
+    $restante = (float)$linha['credito_utilizado'];
+    $devolvido = 0.0;
+    $iniciouTx = !$pdo->inTransaction();
+    if ($iniciouTx) $pdo->beginTransaction();
+    try {
+        $cs = $pdo->prepare('SELECT id, valor_utilizado FROM creditos WHERE cliente_id = ? AND valor_utilizado > 0 ORDER BY data DESC, id DESC FOR UPDATE');
+        $cs->execute([$ped['cliente_id']]);
+        foreach ($cs->fetchAll() as $c) {
+            if ($restante <= 0.001) break;
+            $tira = min($restante, (float)$c['valor_utilizado']);
+            $pdo->prepare('UPDATE creditos SET valor_utilizado = valor_utilizado - ? WHERE id = ?')->execute([$tira, $c['id']]);
+            $restante  -= $tira;
+            $devolvido += $tira;
+        }
+        $pdo->prepare('UPDATE pedidos SET credito_devolvido = ? WHERE id = ?')->execute([$devolvido, $linha['id']]);
+        if ($iniciouTx) $pdo->commit();
+    } catch (Throwable $e) {
+        if ($iniciouTx && $pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    return $devolvido;
 }

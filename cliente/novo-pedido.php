@@ -265,7 +265,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         INNER JOIN (SELECT credito_id, MAX(id) AS max_id FROM creditos_logs GROUP BY credito_id) l2
                             ON l2.credito_id = l1.credito_id AND l2.max_id = l1.id
                     ) lg ON lg.credito_id = cr.id
-                    WHERE cr.cliente_id = ? AND lg.acao = 'aprovado'
+                    WHERE cr.cliente_id = ? AND lg.acao = 'aprovado' AND cr.status = 'ativo'
                       AND cr.valor > COALESCE(cr.valor_utilizado,0)
                     ORDER BY cr.data ASC, cr.id ASC
                 ");
@@ -382,7 +382,7 @@ $creditoStmt = db()->prepare("
         INNER JOIN (SELECT credito_id, MAX(id) AS max_id FROM creditos_logs GROUP BY credito_id) l2
             ON l2.credito_id = l1.credito_id AND l2.max_id = l1.id
     ) lg ON lg.credito_id = cr.id
-    WHERE cr.cliente_id = ? AND lg.acao = 'aprovado'
+    WHERE cr.cliente_id = ? AND lg.acao = 'aprovado' AND cr.status = 'ativo'
       AND cr.valor > COALESCE(cr.valor_utilizado, 0)
     ORDER BY cr.data ASC, cr.id ASC
 ");

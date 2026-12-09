@@ -5,7 +5,7 @@
 > Relacionado: `02-autenticacao-e-acesso.md`, `06-pedidos.md`,
 > `10-regras-de-negocio.md`, `11-multimoeda-e-i18n.md`, `cadastros/campanhas-spec.md`,
 > `cadastros/canal-venda-spec.md`, `cadastros/clientes-spec.md`, `cadastros/cotacao-cambio-spec.md`,
-> `cadastros/produtos-spec.md`, `cadastros/bonus-material-apoio-spec.md`, `cadastros/concessao-creditos.md`,
+> `cadastros/produtos-spec.md`, `cadastros/bonus-material-apoio-spec.md`, `cadastros/concessao-creditos-spec.md`,
 > `cadastros/grupo-empresas.md`.
 > **Escopo:** as telas do portal do cliente (`cliente/*.php`) e o menu do cliente em `layout/header.php`:
 > dashboard, novo pedido (catálogo, carrinho, pagamento, crédito, Bônus MA), escolha de bônus, meus
@@ -488,7 +488,7 @@
 - **Canal de Venda** (`cadastros/canal-venda-spec.md`):
   - **Campos novos** "Condição de Pagamento Fixa" e "Sem Cálculo de Accademia", com migração automática do canal Exportação, registrados em [canal-venda-spec](cadastros/canal-venda-spec.md#condicao-pagamento) (v2).
   - **Bônus de exportação:** a troca para o campo `bonus_pedido_bonificado` continua decidida lá, separada da condição de pagamento.
-- **Créditos** (`cadastros/concessao-creditos.md`):
+- **Créditos** (`cadastros/concessao-creditos-spec.md`):
   - O **registro de uso por pedido** (pedido, crédito, valor) é novo. O Comercial passa a ver em qual pedido cada crédito foi usado.
   - A devolução na edição reduz `valor_utilizado`, o que pode voltar a permitir excluir um crédito que antes estava bloqueado.
   - Só créditos com última ação `aprovado` aparecem no portal, e só para pedidos em BRL.

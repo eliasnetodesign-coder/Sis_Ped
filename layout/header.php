@@ -385,6 +385,15 @@ $_sectionActive = isset($activeSection) ? $activeSection : '';
                         <i class="bi bi-trophy me-2"></i>Bônus Desempenho
                     </a>
                 </li>
+                <?php if ($_usuario['tipo'] === 'financeiro'): // TI já tem o link no menu Comercial ?>
+                <li class="nav-item">
+                    <a class="nav-link <?= $_pg === 'concessao-creditos' ? 'active' : '' ?>"
+                       href="<?= BASE_URL ?>/admin/cadastros/concessao-creditos.php"
+                       data-bs-dismiss="offcanvas">
+                        <i class="bi bi-coin me-2"></i>Concess. Créditos
+                    </a>
+                </li>
+                <?php endif; ?>
             </ul>
             <?php endif; // financeiro ?>
 
