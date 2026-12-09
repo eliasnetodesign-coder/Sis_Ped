@@ -5,7 +5,7 @@
 > Relacionado: `02-autenticacao-e-acesso.md`, `06-pedidos.md`,
 > `10-regras-de-negocio.md`, `11-multimoeda-e-i18n.md`, `cadastros/campanhas-spec.md`,
 > `cadastros/canal-venda-spec.md`, `cadastros/clientes-spec.md`, `cadastros/cotacao-cambio-spec.md`,
-> `cadastros/produtos-spec.md`, `cadastros/bonus-material-apoio.md`, `cadastros/concessao-creditos.md`,
+> `cadastros/produtos-spec.md`, `cadastros/bonus-material-apoio-spec.md`, `cadastros/concessao-creditos.md`,
 > `cadastros/grupo-empresas.md`.
 > **Escopo:** as telas do portal do cliente (`cliente/*.php`) e o menu do cliente em `layout/header.php`:
 > dashboard, novo pedido (catálogo, carrinho, pagamento, crédito, Bônus MA), escolha de bônus, meus
@@ -73,7 +73,7 @@
 > O cliente usa o Bônus MA aprovado no mês num pedido de bonificação com produtos de Material de Apoio,
 > até o saldo disponível. O servidor confere aprovação, saldo e registro antes de gravar.
 
-- **Elegibilidade:** o último registro de `bonus_ma_logs` do **mês atual** tem `acao = 'aprovado'` e o cliente tem `clientes.material_apoio > 0`. A aprovação é feita no cadastro [Bônus MA](cadastros/bonus-material-apoio.md).
+- **Elegibilidade:** o último registro de `bonus_ma_logs` do **mês atual** tem `acao = 'aprovado'` e o cliente tem `clientes.material_apoio > 0`. O saldo usa o valor congelado na aprovação (`bonus_ma_logs.valor_ma`; logs antigos, ao vivo). A aprovação é feita no cadastro [Bônus MA](cadastros/bonus-material-apoio-spec.md).
 - **Saldo:** `faturamento faturado do mês anterior (em R$) × material_apoio / 100 − valor_utilizado`. O bônus do mês é calculado sobre o que o cliente faturou no mês anterior.
 - **Validade** *(confirmado em 2026-12-08)*: o saldo vale só no mês da aprovação. Na virada do mês, o portal passa a olhar a aprovação do novo mês, e o saldo não usado **expira** (não acumula), porque o bônus é concedido mês a mês.
 - **Avisos:**
@@ -497,9 +497,9 @@
   - Os pedidos do portal entram no fluxo `comercial → financeiro → faturamento → faturado`, e o portal passa a tratar `faturamento` em Meus Pedidos e no detalhe. O dashboard ainda é pendência.
 - **Autenticação** (`02-autenticacao-e-acesso.md`, `cadastros/clientes-spec.md#senha`): a regra de senha nova vale também para os usuários internos e para a troca obrigatória. A regra de não guardar senha em texto puro está no `clientes-spec.md` e ainda não está implementada.
 - **Regras de Negócio** (`10-regras-de-negocio.md`): a ordem Pix × crédito foi corrigida lá nesta versão para refletir produção. A regra "Pix e crédito só em BRL" deve ser levada para lá quando for implementada.
-- **Bônus MA** (`cadastros/bonus-material-apoio.md`):
+- **Bônus MA** (`cadastros/bonus-material-apoio-spec.md`):
   - A aprovação gravada em `bonus_ma_logs` (mês de referência e faturamento do mês anterior) é a base do saldo no portal, e o saldo expira no mês.
-  - Aquele resumo cita "Padrão: mês anterior" para o período, mas o código abre no mês atual. Isso precisa ser conferido lá.
+  - A divergência do período ("mês anterior" × mês atual) foi corrigida na spec do Bônus MA: a tela abre no mês atual e o faturamento-base é o do mês anterior.
 - **Cotação** (`cadastros/cotacao-cambio-spec.md`): a `pedidos.cotacao` gravada no portal é usada no Valor Faturado e nos totais em R$.
 - **Grupo de Empresas** (`cadastros/grupo-empresas.md`): a lista de empresas que podem ser escolhidas vem de `grupo_empresas_clientes`, e só as empresas ativas entram.
 

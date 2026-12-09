@@ -2,11 +2,11 @@
 
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
-> Relacionado: `bonus-desempenho.md`, `clientes-spec.md`,
+> Relacionado: `bonus-desempenho-spec.md`, `clientes-spec.md`,
 > `../10-regras-de-negocio.md`, `../12-banco-de-dados.md`.
 > **Escopo:** apenas o CRUD de Metas trimestrais por cliente. O cálculo e o
 > workflow de aprovação do Bônus de Desempenho estão detalhados em
-> `bonus-desempenho.md` (spec própria ainda não criada); aqui documentamos
+> `bonus-desempenho-spec.md`; aqui documentamos
 > apenas como a Meta é lida e exibida por aquela tela.
 
 **Versão:** 3 · **Última atualização:** 2026-12-09 · **Status:** 🟢 Aprovado
@@ -79,7 +79,7 @@
 - **Fórmula do Valor BD:** `faturamento faturado no trimestre (convertido para BRL) × clientes.bonus_desempenho%` — **não** utiliza `metas.meta_cliente` em nenhum ponto do cálculo.
 - **Sem meta cadastrada:** a coluna Meta exibe "—"; a aprovação e o cálculo do bônus seguem normalmente, sem bloqueio.
 - **Decisão:** a Meta permanece **apenas informativa** na tela de Bônus de Desempenho — não entra e não entrará na fórmula do Valor BD nem bloqueia aprovação. Confirmado como comportamento definitivo (não é mais uma pendência em aberto).
-- **Divergência com `bonus-desempenho.md`:** o resumo atual desse módulo descreve a tela como comparando "faturamento vs. meta" e cita uma coluna de "atingimento %", mas o código não calcula nem exibe esse percentual — a comparação é puramente visual, duas colunas lado a lado. Isso é uma imprecisão de redação em `bonus-desempenho.md` a corrigir quando esse módulo ganhar sua própria spec (ver [Dependências e Impactos Cruzados](#dependencias-e-impactos-cruzados)), não uma decisão de produto pendente.
+- **Divergência corrigida:** o resumo antigo do módulo (`bonus-desempenho.md`, removido) citava "atingimento %" e "faturamento vs. meta", mas o código nunca calculou esse percentual; a comparação é puramente visual. A spec `bonus-desempenho-spec.md` já descreve isso corretamente.
 - **Impacto em Legados:** nenhum — esta seção documenta o comportamento já vigente no código, não uma mudança.
 
 ---
@@ -98,9 +98,9 @@
 
 ## Dependências e Impactos Cruzados <a name="dependencias-e-impactos-cruzados"></a>
 
-- **Bônus de Desempenho** (`bonus-desempenho.md`): lê `metas.meta_cliente` via `LEFT JOIN` cliente+trimestre+ano apenas para exibição, e a meta **não** entra na fórmula do Valor BD (decisão confirmada, ver [Uso no Bônus de Desempenho](#uso-bonus)); duplicidade em `metas` duplicava linhas na tela — mitigado pela constraint UNIQUE (ver [Duplicidade](#duplicidade)), exceto em bases com duplicidade legada ainda não consolidada.
+- **Bônus de Desempenho** (`bonus-desempenho-spec.md`): lê `metas.meta_cliente` via `LEFT JOIN` cliente+trimestre+ano apenas para exibição, e a meta **não** entra na fórmula do Valor BD (decisão confirmada, ver [Uso no Bônus de Desempenho](#uso-bonus)); duplicidade em `metas` duplicava linhas na tela — mitigado pela constraint UNIQUE (ver [Duplicidade](#duplicidade)), exceto em bases com duplicidade legada ainda não consolidada.
 - **Clientes** (`clientes-spec.md`): `metas.cliente_id` é FK sem regra de exclusão em cascata documentada; inativar um cliente não remove nem oculta suas metas.
-- **`bonus-desempenho.md`:** o resumo do módulo cita "atingimento %" e "compara realizado vs. meta" de forma que sugere uso no cálculo do bônus — precisa ser corrigido ou detalhado quando esse módulo ganhar sua própria spec (`bonus-desempenho-spec.md`, ainda não criada).
+- ~~Resumo antigo do Bônus de Desempenho sugeria uso da Meta no cálculo~~ — resolvido: `bonus-desempenho-spec.md` criada e o resumo antigo removido.
 
 ---
 
@@ -134,4 +134,4 @@ Nenhuma pendência aberta no momento. As duas questões anteriores foram decidid
 
 ---
 
-Voltar ao [índice de Cadastros](../04-cadastros-comerciais.md) · Ver também [Bônus de Desempenho](bonus-desempenho.md).
+Voltar ao [índice de Cadastros](../04-cadastros-comerciais.md) · Ver também [Bônus de Desempenho](bonus-desempenho-spec.md).

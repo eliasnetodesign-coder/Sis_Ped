@@ -14,8 +14,8 @@ Módulo `admin/cadastros/*`. Acesso: `comercial`, `supervisor` ou `tecnologia da
 | **Campanhas** | `campanhas.php` | [cadastros/campanhas-spec.md](cadastros/campanhas-spec.md) |
 | **NCM** | `ncm.php` | [cadastros/ncm-spec.md](cadastros/ncm-spec.md) |
 | **Metas** | `metas.php` | [cadastros/metas-spec.md](cadastros/metas-spec.md) |
-| **Bônus de Desempenho** | `bonus-desempenho.php` | [cadastros/bonus-desempenho.md](cadastros/bonus-desempenho.md) |
-| **Bônus de Material de Apoio** | `bonus-ma.php` | [cadastros/bonus-material-apoio.md](cadastros/bonus-material-apoio.md) |
+| **Bônus de Desempenho** | `bonus-desempenho.php` | [cadastros/bonus-desempenho-spec.md](cadastros/bonus-desempenho-spec.md) |
+| **Bônus de Material de Apoio** | `bonus-ma.php` | [cadastros/bonus-material-apoio-spec.md](cadastros/bonus-material-apoio-spec.md) |
 | **Concessão de Créditos** | `concessao-creditos.php` | [cadastros/concessao-creditos.md](cadastros/concessao-creditos.md) |
 | **Impostos** | `impostos.php` | [cadastros/impostos.md](cadastros/impostos.md) |
 | **Contas a Receber / Pagar (Comercial)** | `contas-receber.php` · `contas-pagar.php` | [cadastros/contas-comercial.md](cadastros/contas-comercial.md) |

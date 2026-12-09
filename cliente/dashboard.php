@@ -37,7 +37,7 @@ $anoAtual = (int)date('Y');
 $fatMes   = $mesAtual === 1 ? 12 : $mesAtual - 1;
 $fatAno   = $mesAtual === 1 ? $anoAtual - 1 : $anoAtual;
 $maLog = db()->prepare("
-    SELECT l1.acao, l1.valor_utilizado FROM bonus_ma_logs l1
+    SELECT l1.acao, l1.valor_utilizado, l1.valor_ma FROM bonus_ma_logs l1
     INNER JOIN (
         SELECT cliente_id, MAX(id) AS max_id FROM bonus_ma_logs
         WHERE cliente_id = ? AND mes = ? AND ano = ?
@@ -53,9 +53,9 @@ if ($maLog && $maLog['acao'] === 'aprovado') {
     if ($maPct > 0) {
         $dtIni = sprintf('%04d-%02d-01', $fatAno, $fatMes);
         $dtFim = date('Y-m-t', mktime(0, 0, 0, $fatMes, 1, $fatAno));
-        $fat = db()->prepare("SELECT COALESCE(SUM(valor_total * (CASE WHEN moeda <> 'BRL' AND cotacao > 0 THEN cotacao ELSE 1 END)),0) AS total FROM pedidos WHERE cliente_id=? AND status='faturado' AND DATE(data_pedido) BETWEEN ? AND ?");
+        $fat = db()->prepare("SELECT COALESCE(SUM(valor_total * (CASE WHEN moeda <> 'BRL' AND cotacao > 0 THEN cotacao ELSE 1 END)),0) AS total FROM pedidos WHERE cliente_id=? AND status='faturado' AND DATE(COALESCE(data_faturamento, data_pedido)) BETWEEN ? AND ?");
         $fat->execute([$u['id'], $dtIni, $dtFim]);
-        $maTotal = (float)$fat->fetch()['total'] * $maPct / 100;
+        $maTotal = $maLog['valor_ma'] !== null ? (float)$maLog['valor_ma'] : (float)$fat->fetch()['total'] * $maPct / 100; // congelado na aprovação; logs antigos calculam ao vivo
         $maValor = max(0, $maTotal - (float)($maLog['valor_utilizado'] ?? 0));
         if ($maValor > 0) {
             $showMaBanner = true;

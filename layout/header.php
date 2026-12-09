@@ -162,13 +162,14 @@ $_sectionActive = isset($activeSection) ? $activeSection : '';
                 SELECT c.material_apoio,
                        COALESCE((SELECT acao FROM bonus_ma_logs WHERE cliente_id=c.id AND mes=? AND ano=? ORDER BY id DESC LIMIT 1),'') AS acao,
                        COALESCE((SELECT valor_utilizado FROM bonus_ma_logs WHERE cliente_id=c.id AND mes=? AND ano=? ORDER BY id DESC LIMIT 1),0) AS utilizado,
-                       COALESCE((SELECT SUM(valor_total * (CASE WHEN moeda <> 'BRL' AND cotacao > 0 THEN cotacao ELSE 1 END)) FROM pedidos WHERE cliente_id=c.id AND status='faturado' AND DATE(data_pedido) BETWEEN ? AND ?),0) AS fat
+                       (SELECT valor_ma FROM bonus_ma_logs WHERE cliente_id=c.id AND mes=? AND ano=? ORDER BY id DESC LIMIT 1) AS valor_ma,
+                       COALESCE((SELECT SUM(valor_total * (CASE WHEN moeda <> 'BRL' AND cotacao > 0 THEN cotacao ELSE 1 END)) FROM pedidos WHERE cliente_id=c.id AND status='faturado' AND DATE(COALESCE(data_faturamento, data_pedido)) BETWEEN ? AND ?),0) AS fat
                 FROM clientes c WHERE c.id=?
             ");
-            $_maR->execute([$_mn,$_ay,$_mn,$_ay,$_di,$_df,$_usuario['id']]);
+            $_maR->execute([$_mn,$_ay,$_mn,$_ay,$_mn,$_ay,$_di,$_df,$_usuario['id']]);
             $_maR = $_maR->fetch();
             if ($_maR && (int)$_maR['material_apoio']>0 && $_maR['acao']==='aprovado') {
-                $_maTotal   = (float)$_maR['fat'] * (int)$_maR['material_apoio'] / 100;
+                $_maTotal   = $_maR['valor_ma'] !== null ? (float)$_maR['valor_ma'] : (float)$_maR['fat'] * (int)$_maR['material_apoio'] / 100;
                 $_maSidebar = max(0, $_maTotal - (float)$_maR['utilizado']);
             }
         ?>

@@ -596,11 +596,11 @@ if ($modoMA) {
     $_di2 = sprintf('%04d-%02d-01',$_ap2,$_mp2);
     $_df2 = date('Y-m-t',mktime(0,0,0,$_mp2,1,$_ap2));
     $maStmt = db()->prepare("
-        SELECT l.id AS log_id, COALESCE(l.valor_utilizado,0) AS valor_utilizado,
+        SELECT l.id AS log_id, COALESCE(l.valor_utilizado,0) AS valor_utilizado, l.valor_ma,
                c.material_apoio,
                COALESCE((SELECT SUM(valor_total * (CASE WHEN moeda <> 'BRL' AND cotacao > 0 THEN cotacao ELSE 1 END)) FROM pedidos
                          WHERE cliente_id=c.id AND status='faturado'
-                         AND DATE(data_pedido) BETWEEN ? AND ?),0) AS fat
+                         AND DATE(COALESCE(data_faturamento, data_pedido)) BETWEEN ? AND ?),0) AS fat
         FROM clientes c
         LEFT JOIN bonus_ma_logs l ON l.id=(
             SELECT MAX(id) FROM bonus_ma_logs
@@ -611,7 +611,7 @@ if ($modoMA) {
     $maStmt->execute([$_di2,$_df2,$_mn2,$_ay2,$u['id']]);
     $maRow = $maStmt->fetch();
     if ($maRow && $maRow['log_id'] && (int)$maRow['material_apoio']>0) {
-        $valorTotalMA    = (float)$maRow['fat'] * (int)$maRow['material_apoio'] / 100;
+        $valorTotalMA    = $maRow['valor_ma'] !== null ? (float)$maRow['valor_ma'] : (float)$maRow['fat'] * (int)$maRow['material_apoio'] / 100;
         // Na edição, devolve o valor original ao saldo para que o cliente possa reeditar livremente
         $maOriginalTotal = $editarId && !empty($editarPedidos)
             ? (float)array_sum(array_column($editarPedidos, 'valor_total')) : 0.0;

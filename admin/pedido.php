@@ -236,9 +236,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('success', 'Pedido aprovado e enviado ao Faturamento.');
             } elseif (($isFinanceiro || $isComercial) && $ped['status'] === 'faturamento') {
                 if ($ped['lote_id']) {
-                    db()->prepare('UPDATE pedidos SET status = "faturado" WHERE lote_id = ?')->execute([$ped['lote_id']]);
+                    db()->prepare('UPDATE pedidos SET status = "faturado", data_faturamento = CURDATE() WHERE lote_id = ?')->execute([$ped['lote_id']]);
                 } else {
-                    db()->prepare('UPDATE pedidos SET status = "faturado" WHERE id = ?')->execute([$id]);
+                    db()->prepare('UPDATE pedidos SET status = "faturado", data_faturamento = CURDATE() WHERE id = ?')->execute([$id]);
                 }
                 logPedido($id, $numPed, 'Faturado', 'faturamento', 'faturado');
                 flash('success', 'Pedido faturado com sucesso!');

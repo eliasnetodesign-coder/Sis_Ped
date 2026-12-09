@@ -168,6 +168,8 @@ function db() {
                 INDEX idx_cliente_mes_ano (cliente_id, mes, ano)
             )"); } catch (PDOException $e) {}
             try { $pdo->exec("ALTER TABLE bonus_ma_logs ADD COLUMN valor_utilizado DECIMAL(10,2) NOT NULL DEFAULT 0"); } catch (PDOException $e) {}
+            try { $pdo->exec("ALTER TABLE bonus_ma_logs ADD COLUMN valor_ma DECIMAL(12,2) NULL DEFAULT NULL"); } catch (PDOException $e) {}
+            try { $pdo->exec("ALTER TABLE bonus_ma_logs ADD COLUMN motivo VARCHAR(255) NULL DEFAULT NULL"); } catch (PDOException $e) {}
             try { $pdo->exec("ALTER TABLE pedidos ADD COLUMN forma_pagamento VARCHAR(60) NULL DEFAULT NULL"); } catch (PDOException $e) {}
             try { $pdo->exec("CREATE TABLE IF NOT EXISTS creditos (
                 id                  INT AUTO_INCREMENT PRIMARY KEY,
@@ -224,6 +226,17 @@ function db() {
             try { $pdo->exec("ALTER TABLE impostos_empresas ADD COLUMN iss DECIMAL(5,2) NOT NULL DEFAULT 0 AFTER csll"); } catch (PDOException $e) {}
             try { $pdo->exec("ALTER TABLE ncm ADD COLUMN pis_accademia DECIMAL(10,4) NULL DEFAULT 0 AFTER cofins"); } catch (PDOException $e) {}
             try { $pdo->exec("ALTER TABLE ncm ADD COLUMN cofins_accademia DECIMAL(10,4) NULL DEFAULT 0 AFTER pis_accademia"); } catch (PDOException $e) {}
+            // Data de faturamento do pedido (usada na apuração do Bônus de Desempenho). Histórico: data do log de
+            // "faturado" quando existe; senão a data do pedido. Idempotente (só preenche o que está vazio).
+            try { $pdo->exec("ALTER TABLE pedidos ADD COLUMN data_faturamento DATE NULL DEFAULT NULL"); } catch (PDOException $e) {}
+            try {
+                $pdo->exec("UPDATE pedidos p SET p.data_faturamento = COALESCE(
+                    (SELECT DATE(MIN(l.created_at)) FROM pedido_logs l WHERE l.numero_pedido = p.numero_pedido AND l.status_depois = 'faturado'),
+                    p.data_pedido) WHERE p.status = 'faturado' AND p.data_faturamento IS NULL");
+            } catch (PDOException $e) {}
+            try { $pdo->exec("ALTER TABLE bonus_desempenho_logs ADD COLUMN motivo VARCHAR(255) NULL DEFAULT NULL"); } catch (PDOException $e) {}
+            // Bônus de Desempenho: valor congelado na aprovação do Comercial (spec bonus-desempenho-spec.md#credito)
+            try { $pdo->exec("ALTER TABLE bonus_desempenho_logs ADD COLUMN valor_bd DECIMAL(12,2) NULL DEFAULT NULL"); } catch (PDOException $e) {}
             // Tabela de preços: exclusão vira inativação (soft delete) — spec cadastros/tabela-precos-spec.md#exclusao
             try { $pdo->exec("ALTER TABLE tabela_precos ADD COLUMN status ENUM('ativo','inativo') NOT NULL DEFAULT 'ativo'"); } catch (PDOException $e) {}
             // NCM: exclusão vira inativação (soft delete) — spec cadastros/ncm-spec.md#excluir
