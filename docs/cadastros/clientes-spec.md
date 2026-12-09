@@ -2,7 +2,7 @@
 
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
-> Relacionado: `canal-venda-spec.md`, `grupo-empresas.md`,
+> Relacionado: `canal-venda-spec.md`, `grupo-empresas-spec.md`,
 > `../06-pedidos.md`, `../10-regras-de-negocio.md`, `../11-multimoeda-e-i18n.md`.
 > **Escopo:** apenas o CRUD do cliente (campos, validações, listagem, importação/exportação,
 > exclusão). Regras de uso no fluxo de Pedidos estão em `../06-pedidos.md` e
@@ -185,7 +185,7 @@
 - **Créditos / Bônus MA / BD** (`../10-regras-de-negocio.md`): campos `material_apoio` e `bonus_desempenho` do cliente são a base de cálculo dos bônus mensais e trimestrais.
 - **Multimoeda** (`../11-multimoeda-e-i18n.md`): campos `idioma` e `moeda` governam o portal do cliente; defaults `pt` / `BRL` se não preenchidos.
 - **Usuários**: campo `supervisor` do cliente deveria ser FK para `usuarios` (renomear o usuário não quebraria o vínculo) — *a implementar; hoje é o nome em texto*, e o filtro "só os próprios clientes" do usuário supervisor depende desse texto.
-- **Grupo de Empresas** (`grupo-empresas.md`): clientes podem pertencer a um grupo para login multi-CNPJ — escopo fora deste spec.
+- **Grupo de Empresas** (`grupo-empresas-spec.md`): clientes podem pertencer a um grupo para login multi-CNPJ — escopo fora deste spec (um cliente pertence a no máximo um grupo; ver `grupo-empresas-spec.md`).
 
 ---
 

@@ -7,7 +7,7 @@ Módulo `admin/cadastros/*`. Acesso: `comercial`, `supervisor` ou `tecnologia da
 | Cadastro | Arquivo | Documento |
 |----------|---------|-----------|
 | **Clientes** | `clientes.php` | [cadastros/clientes-spec.md](cadastros/clientes-spec.md) |
-| **Grupo de Empresas** | `grupo-empresas.php` | [cadastros/grupo-empresas.md](cadastros/grupo-empresas.md) |
+| **Grupo de Empresas** | `grupo-empresas.php` | [cadastros/grupo-empresas-spec.md](cadastros/grupo-empresas-spec.md) |
 | **Produtos** (+ KIT) | `produtos.php` | [cadastros/produtos-spec.md](cadastros/produtos-spec.md) |
 | **Tabela de Preços** | `tabela-precos.php` | [cadastros/tabela-precos-spec.md](cadastros/tabela-precos-spec.md) |
 | **Canal de Venda** | `canal-venda.php` | [cadastros/canal-venda-spec.md](cadastros/canal-venda-spec.md) |

@@ -6,7 +6,7 @@
 > `10-regras-de-negocio.md`, `11-multimoeda-e-i18n.md`, `cadastros/campanhas-spec.md`,
 > `cadastros/canal-venda-spec.md`, `cadastros/clientes-spec.md`, `cadastros/cotacao-cambio-spec.md`,
 > `cadastros/produtos-spec.md`, `cadastros/bonus-material-apoio-spec.md`, `cadastros/concessao-creditos-spec.md`,
-> `cadastros/grupo-empresas.md`.
+> `cadastros/grupo-empresas-spec.md`.
 > **Escopo:** as telas do portal do cliente (`cliente/*.php`) e o menu do cliente em `layout/header.php`:
 > dashboard, novo pedido (catálogo, carrinho, pagamento, crédito, Bônus MA), escolha de bônus, meus
 > pedidos, detalhe, confirmação/PDF, financeiro, perfil e grupo de empresas. As regras de **campanha**
@@ -398,7 +398,7 @@
   - Validar no servidor impede trocar para um CNPJ fora do grupo alterando o envio.
 - **Efeito:** troca `id`, `nome` e `cnpj` da sessão. O e-mail da sessão continua o do login. Pedidos, títulos, créditos, bônus e carrinho passam a ser os da empresa escolhida.
 - **Retorno:** o cliente volta à página de origem. Só são aceitos caminhos locais, e qualquer outro valor leva ao dashboard, para evitar redirecionamento para sites externos.
-- **Impacto em Legados:** nenhum. O cadastro do grupo está em [Grupo de Empresas](cadastros/grupo-empresas.md).
+- **Impacto em Legados:** nenhum. O cadastro do grupo está em [Grupo de Empresas](cadastros/grupo-empresas-spec.md).
 
 ---
 
@@ -501,7 +501,7 @@
   - A aprovação gravada em `bonus_ma_logs` (mês de referência e faturamento do mês anterior) é a base do saldo no portal, e o saldo expira no mês.
   - A divergência do período ("mês anterior" × mês atual) foi corrigida na spec do Bônus MA: a tela abre no mês atual e o faturamento-base é o do mês anterior.
 - **Cotação** (`cadastros/cotacao-cambio-spec.md`): a `pedidos.cotacao` gravada no portal é usada no Valor Faturado e nos totais em R$.
-- **Grupo de Empresas** (`cadastros/grupo-empresas.md`): a lista de empresas que podem ser escolhidas vem de `grupo_empresas_clientes`, e só as empresas ativas entram.
+- **Grupo de Empresas** (`cadastros/grupo-empresas-spec.md`): a lista de empresas que podem ser escolhidas vem de `grupo_empresas_clientes`, e só as empresas ativas entram.
 
 ---
 

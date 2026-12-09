@@ -3,6 +3,26 @@ require_once __DIR__ . '/../../config.php';
 requireComercial();
 $u = usuario();
 
+// Nome único (sem diferenciar maiúsculas/minúsculas); $ignoraId exclui o próprio grupo na edição
+function grupoNomeExiste($nome, $ignoraId) {
+    $st = db()->prepare('SELECT COUNT(*) FROM grupo_empresas WHERE LOWER(TRIM(nome)) = LOWER(?) AND id <> ?');
+    $st->execute([trim($nome), (int)$ignoraId]);
+    return (int)$st->fetchColumn() > 0;
+}
+
+// Histórico de alterações (grupo_nome é gravado junto porque o grupo pode ser excluído depois)
+function grupoLog($grupoId, $grupoNome, $acao, $detalhes = '') {
+    global $u;
+    db()->prepare('INSERT INTO grupo_empresas_logs (grupo_id, grupo_nome, usuario_nome, acao, detalhes) VALUES (?,?,?,?,?)')
+        ->execute([$grupoId, $grupoNome, $u['nome'] ?? '—', $acao, $detalhes]);
+}
+function grupoRotuloCliente($cliId) {
+    $st = db()->prepare('SELECT codigo_cliente, razao_social FROM clientes WHERE id = ?');
+    $st->execute([(int)$cliId]);
+    $c = $st->fetch();
+    return $c ? trim(($c['codigo_cliente'] ? $c['codigo_cliente'] . ' — ' : '') . $c['razao_social']) : '#' . (int)$cliId;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = $_POST['action'] ?? '';
     try {
@@ -10,8 +30,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $nome = trim($_POST['nome'] ?? '');
             $desc = trim($_POST['descricao'] ?? '');
             if ($nome === '') throw new Exception('Informe o nome do grupo.');
+            if (grupoNomeExiste($nome, 0)) throw new Exception('Já existe um grupo com este nome.');
             db()->prepare('INSERT INTO grupo_empresas (nome, descricao) VALUES (?,?)')
                ->execute([$nome, $desc]);
+            grupoLog((int)db()->lastInsertId(), $nome, 'criou', $desc !== '' ? 'Descrição: ' . $desc : '');
             flash('success', 'Grupo criado com sucesso!');
 
         } elseif ($a === 'editar') {
@@ -19,26 +41,75 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $nome = trim($_POST['nome'] ?? '');
             $desc = trim($_POST['descricao'] ?? '');
             if ($nome === '') throw new Exception('Informe o nome do grupo.');
+            if (grupoNomeExiste($nome, $id)) throw new Exception('Já existe um grupo com este nome.');
+            $ant = db()->prepare('SELECT nome, descricao FROM grupo_empresas WHERE id=?');
+            $ant->execute([$id]);
+            $ant = $ant->fetch();
             db()->prepare('UPDATE grupo_empresas SET nome=?, descricao=? WHERE id=?')
                ->execute([$nome, $desc, $id]);
+            if ($ant) {
+                $alt = [];
+                if ($ant['nome'] !== $nome) $alt[] = 'Nome: "' . $ant['nome'] . '" → "' . $nome . '"';
+                if ((string)$ant['descricao'] !== $desc) $alt[] = 'Descrição: "' . $ant['descricao'] . '" → "' . $desc . '"';
+                if ($alt) grupoLog($id, $nome, 'editou', implode(' | ', $alt));
+            }
             flash('success', 'Grupo atualizado.');
 
         } elseif ($a === 'excluir') {
             $id = (int)$_POST['id'];
+            $gx = db()->prepare('SELECT nome FROM grupo_empresas WHERE id=?');
+            $gx->execute([$id]);
+            $gNome = $gx->fetchColumn();
+            $mx = db()->prepare('SELECT c.codigo_cliente, c.razao_social FROM grupo_empresas_clientes gc JOIN clientes c ON c.id = gc.cliente_id WHERE gc.grupo_id=? ORDER BY c.razao_social');
+            $mx->execute([$id]);
+            $mNomes = array_map(function ($c) { return trim(($c['codigo_cliente'] ? $c['codigo_cliente'] . ' — ' : '') . $c['razao_social']); }, $mx->fetchAll());
             db()->prepare('DELETE FROM grupo_empresas_clientes WHERE grupo_id=?')->execute([$id]);
             db()->prepare('DELETE FROM grupo_empresas WHERE id=?')->execute([$id]);
+            if ($gNome !== false) grupoLog($id, $gNome, 'excluiu', $mNomes ? 'Empresas que estavam no grupo: ' . implode('; ', $mNomes) : 'Grupo sem empresas');
             flash('success', 'Grupo excluído.');
 
         } elseif ($a === 'add_cliente') {
             $grupo_id   = (int)$_POST['grupo_id'];
             $cliente_id = (int)$_POST['cliente_id'];
-            db()->prepare('INSERT IGNORE INTO grupo_empresas_clientes (grupo_id, cliente_id) VALUES (?,?)')
-               ->execute([$grupo_id, $cliente_id]);
-            flash('success', 'Empresa adicionada ao grupo.');
+            // Grupo e cliente precisam existir, e o cliente estar ativo
+            $stG = db()->prepare('SELECT COUNT(*) FROM grupo_empresas WHERE id = ?');
+            $stG->execute([$grupo_id]);
+            $stC = db()->prepare('SELECT status FROM clientes WHERE id = ?');
+            $stC->execute([$cliente_id]);
+            $statusCli = $stC->fetchColumn();
+            if (!(int)$stG->fetchColumn()) {
+                flash('danger', 'Grupo não encontrado.');
+            } elseif ($statusCli === false) {
+                flash('danger', 'Cliente não encontrado.');
+            } elseif ($statusCli !== 'ativo') {
+                flash('danger', 'Cliente inativo: só clientes ativos podem entrar em um grupo.');
+            } else {
+                // Um cliente pertence a no máximo um grupo
+                $ja = db()->prepare('SELECT gc.grupo_id, g.nome FROM grupo_empresas_clientes gc JOIN grupo_empresas g ON g.id = gc.grupo_id WHERE gc.cliente_id = ? LIMIT 1');
+                $ja->execute([$cliente_id]);
+                $jaGrupo = $ja->fetch();
+                if ($jaGrupo && (int)$jaGrupo['grupo_id'] === $grupo_id) {
+                    flash('warning', 'Este cliente já está neste grupo.');
+                } elseif ($jaGrupo) {
+                    flash('danger', 'Este cliente já pertence ao grupo "' . $jaGrupo['nome'] . '". Remova-o de lá antes de adicioná-lo a outro grupo.');
+                } else {
+                    db()->prepare('INSERT IGNORE INTO grupo_empresas_clientes (grupo_id, cliente_id) VALUES (?,?)')
+                       ->execute([$grupo_id, $cliente_id]);
+                    $gn = db()->prepare('SELECT nome FROM grupo_empresas WHERE id=?');
+                    $gn->execute([$grupo_id]);
+                    grupoLog($grupo_id, (string)$gn->fetchColumn(), 'adicionou empresa', grupoRotuloCliente($cliente_id));
+                    flash('success', 'Empresa adicionada ao grupo.');
+                }
+            }
 
         } elseif ($a === 'rem_cliente') {
-            db()->prepare('DELETE FROM grupo_empresas_clientes WHERE grupo_id=? AND cliente_id=?')
-               ->execute([(int)$_POST['grupo_id'], (int)$_POST['cliente_id']]);
+            $rem = db()->prepare('DELETE FROM grupo_empresas_clientes WHERE grupo_id=? AND cliente_id=?');
+            $rem->execute([(int)$_POST['grupo_id'], (int)$_POST['cliente_id']]);
+            if ($rem->rowCount() > 0) {
+                $gn = db()->prepare('SELECT nome FROM grupo_empresas WHERE id=?');
+                $gn->execute([(int)$_POST['grupo_id']]);
+                grupoLog((int)$_POST['grupo_id'], (string)$gn->fetchColumn(), 'removeu empresa', grupoRotuloCliente((int)$_POST['cliente_id']));
+            }
             flash('success', 'Empresa removida do grupo.');
         }
     } catch (Exception $e) { flash('danger', 'Erro: ' . $e->getMessage()); }
@@ -59,7 +130,7 @@ $membros = [];
 if ($grupos) {
     $ids = implode(',', array_column($grupos, 'id'));
     $rows = db()->query("
-        SELECT gc.grupo_id, c.id, c.razao_social, c.codigo_cliente, c.cnpj
+        SELECT gc.grupo_id, c.id, c.razao_social, c.codigo_cliente, c.cnpj, c.status
         FROM grupo_empresas_clientes gc
         JOIN clientes c ON c.id = gc.cliente_id
         WHERE gc.grupo_id IN ($ids)
@@ -71,6 +142,9 @@ if ($grupos) {
 // Todos os clientes ativos (para o select de adicionar)
 $clientes = db()->query("SELECT id, razao_social, codigo_cliente, cnpj FROM clientes WHERE status='ativo' ORDER BY razao_social")->fetchAll();
 
+// Últimas 100 alterações (inclui grupos já excluídos)
+$historico = db()->query('SELECT grupo_nome, usuario_nome, acao, detalhes, created_at FROM grupo_empresas_logs ORDER BY id DESC LIMIT 100')->fetchAll();
+
 $pageTitle = 'Grupo de Empresas';
 require_once LAYOUT_PATH . '/header.php';
 ?>
@@ -80,9 +154,14 @@ require_once LAYOUT_PATH . '/header.php';
         <h4 class="fw-bold mb-0"><i class="bi bi-diagram-2 me-2 text-primary"></i>Grupo de Empresas</h4>
         <small class="text-muted">Agrupe CNPJs cadastrados para análise e operações conjuntas</small>
     </div>
-    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalNovoGrupo">
-        <i class="bi bi-plus-lg me-1"></i>Novo Grupo
-    </button>
+    <div class="d-flex gap-2">
+        <button class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#modalHistorico">
+            <i class="bi bi-clock-history me-1"></i>Histórico
+        </button>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalNovoGrupo">
+            <i class="bi bi-plus-lg me-1"></i>Novo Grupo
+        </button>
+    </div>
 </div>
 
 <?php if (empty($grupos)): ?>
@@ -154,7 +233,11 @@ require_once LAYOUT_PATH . '/header.php';
                 <?php foreach ($gmembros as $m): ?>
                 <tr>
                     <td class="ps-3"><span class="badge bg-secondary"><?= e($m['codigo_cliente']) ?></span></td>
-                    <td class="fw-semibold"><?= e($m['razao_social']) ?></td>
+                    <td class="fw-semibold"><?= e($m['razao_social']) ?>
+                        <?php if ($m['status'] !== 'ativo'): ?>
+                        <span class="badge bg-warning text-dark ms-1" title="Cliente inativo: não aparece na seleção de empresa do login do portal. Reative o cliente para restaurar o acesso.">Inativo</span>
+                        <?php endif; ?>
+                    </td>
                     <td class="text-muted small"><?= e($m['cnpj'] ?? '—') ?></td>
                     <td class="text-center">
                         <form method="POST">
@@ -204,6 +287,39 @@ require_once LAYOUT_PATH . '/header.php';
 
 
 <!-- Modal: Novo Grupo -->
+<!-- Modal Histórico -->
+<div class="modal fade" id="modalHistorico" tabindex="-1">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="bi bi-clock-history me-2"></i>Histórico de alterações</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-0">
+                <?php if (!$historico): ?>
+                <div class="text-center text-muted py-4 small">Nenhuma alteração registrada ainda.</div>
+                <?php else: ?>
+                <table class="table table-sm table-hover mb-0" style="font-size:.85rem">
+                    <thead class="table-light"><tr><th class="ps-3">Data</th><th>Usuário</th><th>Grupo</th><th>Ação</th><th>Detalhes</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($historico as $h): ?>
+                    <tr>
+                        <td class="ps-3 text-nowrap"><?= date('d/m/Y H:i', strtotime($h['created_at'])) ?></td>
+                        <td><?= e($h['usuario_nome']) ?></td>
+                        <td><?= e($h['grupo_nome']) ?></td>
+                        <td class="text-nowrap"><?= e($h['acao']) ?></td>
+                        <td class="text-muted"><?= e($h['detalhes']) ?></td>
+                    </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+                <div class="small text-muted px-3 py-2">Mostrando as últimas 100 alterações.</div>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="modal fade" id="modalNovoGrupo" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
@@ -270,13 +386,13 @@ document.getElementById('modalEditarGrupo').addEventListener('show.bs.modal', fu
     document.getElementById('editGrupoDesc').value = btn.dataset.desc;
 });
 
-// Dados dos clientes por grupo (excluindo já membros)
+// Clientes oferecidos para adicionar: só ativos que ainda não estão em NENHUM grupo (um grupo por cliente)
 var _geClientes = <?php
     $byGrupo = [];
-    foreach ($grupos as $g) {
-        $idsNoGrupo = array_column($membros[$g['id']] ?? [], 'id');
-        $byGrupo[$g['id']] = array_values(array_filter($clientes, fn($c) => !in_array($c['id'], $idsNoGrupo)));
-    }
+    $idsEmAlgumGrupo = [];
+    foreach ($membros as $lista) foreach ($lista as $m) $idsEmAlgumGrupo[] = $m['id'];
+    $livres = array_values(array_filter($clientes, fn($c) => !in_array($c['id'], $idsEmAlgumGrupo)));
+    foreach ($grupos as $g) $byGrupo[$g['id']] = $livres;
     echo json_encode($byGrupo);
 ?>;
 

@@ -226,6 +226,18 @@ function db() {
                 cliente_id INT NOT NULL,
                 UNIQUE KEY uq_grupo_cliente (grupo_id, cliente_id)
             )"); } catch (PDOException $e) {}
+            try { $pdo->exec("CREATE TABLE IF NOT EXISTS grupo_empresas_logs (
+                id           INT AUTO_INCREMENT PRIMARY KEY,
+                grupo_id     INT NULL,
+                grupo_nome   VARCHAR(120) NOT NULL,
+                usuario_nome VARCHAR(100),
+                acao         VARCHAR(30) NOT NULL,
+                detalhes     TEXT,
+                created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_grupo (grupo_id)
+            )"); } catch (PDOException $e) {}
+            // Um cliente pertence a no máximo um grupo (falha em silêncio se já houver duplicados)
+            try { $pdo->exec("ALTER TABLE grupo_empresas_clientes ADD UNIQUE KEY uq_cliente (cliente_id)"); } catch (PDOException $e) {}
             try { $pdo->exec("CREATE TABLE IF NOT EXISTS impostos_empresas (
                 id         INT AUTO_INCREMENT PRIMARY KEY,
                 nome       VARCHAR(120) NOT NULL,
