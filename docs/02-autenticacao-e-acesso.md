@@ -69,4 +69,4 @@ O enum de `usuarios.tipo_acesso` aceita: `comercial`, `financeiro`, `supervisor`
 
 - As rotas do financeiro admin aceitam `comercial`, `financeiro` ou `tecnologia da informacao`.
 
-Relacionado: [Portal Administrativo](03-portal-admin.md), [Portal do Cliente](09-portal-cliente.md).
+Relacionado: [Portal Administrativo](03-portal-admin.md), [Portal do Cliente](09-portal-cliente-spec.md).

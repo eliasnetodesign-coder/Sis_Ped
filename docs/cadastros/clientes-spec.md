@@ -2,7 +2,7 @@
 
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
-> Relacionado: `clientes.md` (resumo), `canal-venda-spec.md`, `grupo-empresas.md`,
+> Relacionado: `canal-venda-spec.md`, `grupo-empresas.md`,
 > `../06-pedidos.md`, `../10-regras-de-negocio.md`, `../11-multimoeda-e-i18n.md`.
 > **Escopo:** apenas o CRUD do cliente (campos, validações, listagem, importação/exportação,
 > exclusão). Regras de uso no fluxo de Pedidos estão em `../06-pedidos.md` e

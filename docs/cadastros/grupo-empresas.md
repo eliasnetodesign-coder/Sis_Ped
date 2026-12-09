@@ -24,8 +24,8 @@ Agrupa CNPJs (clientes) para operações conjuntas e para a **troca de empresa**
 
 ## Uso no portal do cliente
 
-Clientes de um grupo com mais de uma empresa ativa escolhem o CNPJ no login (`selecionar-cnpj.php`) e podem alternar durante a sessão (`trocar-cnpj.php`). Ver [Portal do Cliente](../09-portal-cliente.md#grupo-de-empresas).
+Clientes de um grupo com mais de uma empresa ativa escolhem o CNPJ no login (`selecionar-cnpj.php`) e podem alternar durante a sessão (`trocar-cnpj.php`). Ver [Portal do Cliente](../09-portal-cliente-spec.md).
 
 ---
 
-Voltar ao [índice de Cadastros](../04-cadastros-comerciais.md) · Ver também [Clientes](clientes.md).
+Voltar ao [índice de Cadastros](../04-cadastros-comerciais.md) · Ver também [Clientes](clientes-spec.md).

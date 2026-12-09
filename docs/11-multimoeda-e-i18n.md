@@ -68,4 +68,4 @@ Clientes do canal **Exportação** (`canal_venda` cujo nome contém "export", vi
 - Reutiliza `cliente/bonificacao-selecionavel.php`; ao confirmar, `criarPedidoBonificado()` grava o pedido bonificado (status comercial) com o mesmo preço exibido na seleção (fallback `preco_network` quando não há preço na moeda); `cotacao = NULL`.
 - **Escopo:** apenas vendas novas do cliente (não em edição, não em bonificação/MA).
 
-Relacionado: [Campanhas](05-campanhas.md), [Pedidos](06-pedidos.md), [Portal do Cliente](09-portal-cliente.md).
+Relacionado: [Campanhas](cadastros/campanhas-spec.md), [Pedidos](06-pedidos.md), [Portal do Cliente](09-portal-cliente-spec.md).

@@ -33,7 +33,7 @@ Código, cliente, supervisor, canal, desconto do canal, faturamento do mês (BRL
 
 ## Notificação ao cliente
 
-Popup no **primeiro acesso ao dashboard** do mês seguinte, quando aprovado. Ver [Portal do Cliente](../09-portal-cliente.md#dashboard-dashboardphp).
+Popup no **primeiro acesso ao dashboard** do mês seguinte, quando aprovado. Ver [Portal do Cliente](../09-portal-cliente-spec.md).
 
 ---
 

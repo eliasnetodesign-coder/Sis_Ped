@@ -2,7 +2,7 @@
 
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
-> Relacionado: `../05-campanhas.md` (resumo), `../06-pedidos.md`, `../08-modulo-financeiro.md`,
+> Relacionado: `../06-pedidos.md`, `../08-modulo-financeiro.md`,
 > `../10-regras-de-negocio.md`, `../11-multimoeda-e-i18n.md`, `../12-banco-de-dados.md`,
 > `../13-integracoes.md`, `produtos-spec.md`, `canal-venda-spec.md`.
 > **Escopo:** cadastro de campanhas do Comercial (`admin/cadastros/campanhas.php`), a avaliação das

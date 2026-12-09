@@ -51,4 +51,4 @@ Executadas via `try/ALTER TABLE` e `CREATE TABLE IF NOT EXISTS` na função `db(
 
 > `kit_composicao` **não** é criada no `config.php`: é criada e semeada sob demanda em `admin/cadastros/produtos.php` na primeira abertura da tela.
 
-Relacionado: [Campanhas](05-campanhas.md), [Pedidos](06-pedidos.md), [Multimoeda e i18n](11-multimoeda-e-i18n.md).
+Relacionado: [Campanhas](cadastros/campanhas-spec.md), [Pedidos](06-pedidos.md), [Multimoeda e i18n](11-multimoeda-e-i18n.md).

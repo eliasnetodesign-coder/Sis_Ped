@@ -2,7 +2,7 @@
 
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
-> Relacionado: `metas.md` (resumo), `bonus-desempenho.md`, `clientes-spec.md`,
+> Relacionado: `bonus-desempenho.md`, `clientes-spec.md`,
 > `../10-regras-de-negocio.md`, `../12-banco-de-dados.md`.
 > **Escopo:** apenas o CRUD de Metas trimestrais por cliente. O cálculo e o
 > workflow de aprovação do Bônus de Desempenho estão detalhados em
@@ -134,4 +134,4 @@ Nenhuma pendência aberta no momento. As duas questões anteriores foram decidid
 
 ---
 
-Voltar ao [índice de Cadastros](../04-cadastros-comerciais.md) · Ver também [Metas (resumo)](metas.md) · [Bônus de Desempenho](bonus-desempenho.md).
+Voltar ao [índice de Cadastros](../04-cadastros-comerciais.md) · Ver também [Bônus de Desempenho](bonus-desempenho.md).

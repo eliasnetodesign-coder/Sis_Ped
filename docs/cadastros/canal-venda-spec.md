@@ -2,7 +2,7 @@
 
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
-> Relacionado: `canal-venda.md` (resumo), `clientes-spec.md`, `../06-pedidos.md`,
+> Relacionado: `clientes-spec.md`, `../06-pedidos.md`,
 > `../09-portal-cliente-spec.md`, `../10-regras-de-negocio.md`, `../11-multimoeda-e-i18n.md`.
 > **Escopo:** apenas o CRUD do Canal de Venda. O uso do Desconto Máximo % e
 > da Margem de Negociação % dentro do fluxo de Pedidos está detalhado em

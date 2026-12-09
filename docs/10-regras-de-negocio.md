@@ -8,7 +8,7 @@ Camadas somadas + campanha multiplicativa:
 2. **Desconto do Canal** — `desconto_canal`, limitado ao teto `canal_venda.desconto`.
 3. **Desconto Comercial** (por item) — `pedidos.desconto_comercial`, limitado ao teto `canal_venda.margem_negociacao`. Editável na etapa Comercial.
 4. **Desconto Diretoria** (por item) — `pedidos.desconto_diretoria`, **sem limite**. Editável na etapa Comercial.
-5. **Desconto de Campanha** — acionado pelo gatilho da campanha (ver [Campanhas](05-campanhas.md)); aplica o **maior** desconto elegível por item.
+5. **Desconto de Campanha** — acionado pelo gatilho da campanha (ver [Campanhas](cadastros/campanhas-spec.md)); aplica o **maior** desconto elegível por item.
 
 **Fórmula do valor por item:**
 
@@ -67,4 +67,4 @@ Toda mudança de status: pedido_id, numero_pedido, usuario_nome, usuario_tipo, a
 - Na importação, conflitos são resolvidos zerando o campo (a linha não é rejeitada).
 - No cadastro manual, unicidade garantida pelo banco (UNIQUE).
 
-Relacionado: [Pedidos](06-pedidos.md), [Campanhas](05-campanhas.md), [Multimoeda e i18n](11-multimoeda-e-i18n.md).
+Relacionado: [Pedidos](06-pedidos.md), [Campanhas](cadastros/campanhas-spec.md), [Multimoeda e i18n](11-multimoeda-e-i18n.md).

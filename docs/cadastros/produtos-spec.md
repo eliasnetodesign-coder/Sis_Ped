@@ -2,10 +2,10 @@
 
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
-> Relacionado: `produtos.md` (resumo), `ncm-spec.md`, `tabela-precos.md`,
+> Relacionado: `ncm-spec.md`, `tabela-precos-spec.md`,
 > `../06-pedidos.md`, `../10-regras-de-negocio.md`, `../11-multimoeda-e-i18n.md`.
 > **Escopo:** CRUD de Produtos, composição de KIT e preço padrão inline.
-> Preços Network, Auxiliar, Dólar e Euro são gerenciados em `tabela-precos.md`.
+> Preços Network, Auxiliar, Dólar e Euro são gerenciados em `tabela-precos-spec.md`.
 
 **Versão:** 3 · **Última atualização:** 2026-12-09 · **Status:** 🟢 Estável
 
@@ -37,7 +37,7 @@
 - **Linha:** texto livre, opcional — agrupa produtos na listagem (cabeçalho colorido por linha) e nas abas do portal de pedidos.
 - **Grupo:** texto livre, opcional — quando o valor normalizado (sem caracteres não-letras, uppercase) for `"KIT"`, ativa a aba de Composição do Kit no formulário. Exemplos que ativam: `"KIT"`, `"-KIT"`, `"A-KIT"`.
 - **Subgrupo:** texto livre, opcional — refinamento do grupo; usado em filtros de campanha.
-- **Uso em campanhas:** Linha, Grupo e Subgrupo são os eixos de filtro e alvo em campanhas de desconto e bonificação — ver `../05-campanhas.md`.
+- **Uso em campanhas:** Linha, Grupo e Subgrupo são os eixos de filtro e alvo em campanhas de desconto e bonificação — ver `campanhas-spec.md`.
 
 ---
 
@@ -205,9 +205,9 @@
 ## Dependências e Impactos Cruzados
 
 - **NCM** (`ncm-spec.md`): `ncm_id` FK de `produtos` → soft delete de NCM é bloqueado por produto ativo vinculado.
-- **Tabela de Preços** (`tabela-precos.md`): `preco_padrao` é gerenciado inline aqui; demais preços gerenciados no CRUD próprio.
+- **Tabela de Preços** (`tabela-precos-spec.md`): `preco_padrao` é gerenciado inline aqui; demais preços gerenciados no CRUD próprio.
 - **Pedidos** (`../06-pedidos.md`): `produto_id` FK em `pedidos`; `linha`, `grupo`, `subgrupo` usados em campanhas; `multiplo` governa quantidade no pedido.
-- **Campanhas** (`../05-campanhas.md`): `linha`, `grupo`, `subgrupo`, `produto_id` são os eixos de gatilho e alvo — renomear uma linha afeta o matching de campanhas ativas.
+- **Campanhas** (`campanhas-spec.md`): `linha`, `grupo`, `subgrupo`, `produto_id` são os eixos de gatilho e alvo — renomear uma linha afeta o matching de campanhas ativas.
 - **Portal do Cliente**: `desc_cliente_pt/en/es` e `multiplo` exibidos na tela de pedido; `vendas_distribuidor/varejo/exportacao` podem filtrar produtos visíveis por canal (implementação futura).
 - **Kit Composicao**: produto excluído que seja componente de um KIT: comportamento definido na decisão de exclusão.
 

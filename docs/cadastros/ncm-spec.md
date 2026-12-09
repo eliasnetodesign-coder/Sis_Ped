@@ -2,7 +2,7 @@
 
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
-> Relacionado: `produtos.md` (usa ncm_id), `../06-pedidos.md` (Detalhamento Fiscal),
+> Relacionado: `produtos-spec.md` (usa ncm_id), `../06-pedidos.md` (Detalhamento Fiscal),
 > `../12-banco-de-dados.md`.
 > **Escopo:** CRUD de NCM e sua tabela filha `ncm_estados` (ICMS por estado).
 > O cálculo fiscal nos pedidos está em `../06-pedidos.md#detalhamento-fiscal`.
@@ -123,7 +123,7 @@
 
 ## Dependências e Impactos Cruzados
 
-- **Produtos** (`produtos.md`): `ncm_id` é FK de `produtos` → exclusão de NCM referenciado pode deixar produtos sem NCM (ver [Pendências](#pendencias)).
+- **Produtos** (`produtos-spec.md`): `ncm_id` é FK de `produtos` → exclusão de NCM referenciado pode deixar produtos sem NCM (ver [Pendências](#pendencias)).
 - **Detalhamento Fiscal** (`../06-pedidos.md`): lê `ncm.ipi/pis/cofins` e `ncm_estados.icms_local/icms_interestadual` — mudança de alíquota afeta apenas novos cálculos; pedidos já gravados usam os valores registrados no momento.
 - **Importação de Produtos**: ao importar produtos via Excel, se o NCM informado não existir, é criado um registro mínimo (só com o código NCM); esses registros mínimos precisarão ter os demais campos preenchidos manualmente.
 

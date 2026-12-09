@@ -36,12 +36,12 @@ A sidebar é uma `offcanvas-md`: drawer no mobile, fixa no desktop. Os submenus 
 
 ## Troca de empresa (grupo)
 
-- Quando o usuário (cliente) pertence a um grupo com mais de uma empresa, a navbar exibe um botão para **trocar de CNPJ** (modal). Ver [Portal do Cliente](09-portal-cliente.md#grupo-de-empresas).
+- Quando o usuário (cliente) pertence a um grupo com mais de uma empresa, a navbar exibe um botão para **trocar de CNPJ** (modal). Ver [Portal do Cliente](09-portal-cliente-spec.md).
 
 ## Submódulos
 
 - [Cadastros Comerciais](04-cadastros-comerciais.md)
-- [Campanhas](05-campanhas.md)
+- [Campanhas](cadastros/campanhas-spec.md)
 - [Pedidos](06-pedidos.md)
 - [Relatórios](07-relatorios.md)
 - [Módulo Financeiro](08-modulo-financeiro.md)

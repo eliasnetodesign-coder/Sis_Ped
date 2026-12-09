@@ -24,7 +24,7 @@ Código, cliente, supervisor, canal, faturamento no trimestre (pedidos faturados
 
 Percentual do bônus configurado no cadastro do cliente (`clientes.bonus_desempenho`, máx. **4%**).
 
-Ver também [Metas](metas.md) e [Regras de Negócio](../10-regras-de-negocio.md#bônus-de-desempenho).
+Ver também [Metas](metas-spec.md) e [Regras de Negócio](../10-regras-de-negocio.md#bônus-de-desempenho).
 
 ---
 

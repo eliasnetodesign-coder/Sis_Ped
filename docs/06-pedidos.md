@@ -76,4 +76,4 @@ Toda mudança de status é registrada em `pedido_logs` (pedido_id, numero_pedido
 
 Geração server-side com layout do pedido, dados do cliente e itens. No resumo/PDF aparecem as linhas "Crédito aplicado" e "Desconto Pix (5%)" quando aplicáveis.
 
-Relacionado: [Campanhas](05-campanhas.md), [Regras de Negócio](10-regras-de-negocio.md), [Multimoeda e i18n](11-multimoeda-e-i18n.md).
+Relacionado: [Campanhas](cadastros/campanhas-spec.md), [Regras de Negócio](10-regras-de-negocio.md), [Multimoeda e i18n](11-multimoeda-e-i18n.md).

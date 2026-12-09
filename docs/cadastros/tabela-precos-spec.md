@@ -2,7 +2,7 @@
 
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
-> Relacionado: `tabela-precos.md` (resumo), `produtos-spec.md`,
+> Relacionado: `produtos-spec.md`,
 > `cotacao-cambio-spec.md`, `../06-pedidos.md`, `../11-multimoeda-e-i18n.md`.
 > **Escopo:** CRUD de preços por produto (Padrão/Network/Auxiliar), câmbio
 > de segurança, cálculo de preços em Dólar/Euro e importação em massa.

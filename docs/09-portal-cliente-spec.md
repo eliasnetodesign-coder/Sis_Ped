@@ -2,7 +2,7 @@
 
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
-> Relacionado: `09-portal-cliente.md` (resumo), `02-autenticacao-e-acesso.md`, `06-pedidos.md`,
+> Relacionado: `02-autenticacao-e-acesso.md`, `06-pedidos.md`,
 > `10-regras-de-negocio.md`, `11-multimoeda-e-i18n.md`, `cadastros/campanhas-spec.md`,
 > `cadastros/canal-venda-spec.md`, `cadastros/clientes-spec.md`, `cadastros/cotacao-cambio-spec.md`,
 > `cadastros/produtos-spec.md`, `cadastros/bonus-material-apoio.md`, `cadastros/concessao-creditos.md`,
