@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $qtd        = max(1, (int)$_POST['quantidade_total']);
                 $tipo       = $_POST['tipo_venda'] === 'bonificacao' ? 'bonificacao' : 'venda';
                 $obs        = trim($_POST['observacoes'] ?? '');
-                $prod = db()->prepare('SELECT p.*, COALESCE(t.preco_padrao, p.vendas_varejo) as preco FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id WHERE p.id = ?');
+                $prod = db()->prepare('SELECT p.*, COALESCE(t.preco_padrao, p.vendas_varejo) as preco FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id AND t.status = \'ativo\' WHERE p.id = ?');
                 $prod->execute([$produto_id]);
                 $prod = $prod->fetch();
                 if (!$prod) throw new Exception(t('Produto inválido.'));

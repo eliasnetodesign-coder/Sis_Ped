@@ -10,14 +10,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
               $_POST['celular'], $_POST['ramal'], $_POST['status']];
         if ($a === 'criar') {
             if (!$_POST['senha']) throw new Exception('Senha obrigatória.');
-            $d[] = $_POST['senha'];
+            $d[] = senhaHash((string)$_POST['senha']);
             db()->prepare('INSERT INTO usuarios (codigo,nome,email,departamento,divisao_vendas,tipo_acesso,tipo_usuario,celular,ramal,status,senha) VALUES (?,?,?,?,?,?,?,?,?,?,?)')->execute($d);
             flash('success', 'Usuário criado!');
         } elseif ($a === 'editar') {
             $d[] = (int)$_POST['id'];
             db()->prepare('UPDATE usuarios SET codigo=?,nome=?,email=?,departamento=?,divisao_vendas=?,tipo_acesso=?,tipo_usuario=?,celular=?,ramal=?,status=? WHERE id=?')->execute($d);
             if ($_POST['senha']) {
-                db()->prepare('UPDATE usuarios SET senha=? WHERE id=?')->execute([$_POST['senha'], (int)$_POST['id']]);
+                db()->prepare('UPDATE usuarios SET senha=? WHERE id=?')->execute([senhaHash((string)$_POST['senha']), (int)$_POST['id']]);
             }
             flash('success', 'Usuário atualizado!');
         } elseif ($a === 'excluir') {

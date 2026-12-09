@@ -56,7 +56,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pe   = $calcMoeda($pa, $euroSeg);
             db()->prepare('INSERT INTO tabela_precos (produto_id,preco_padrao,preco_network,preco_auxiliar,preco_dolar,preco_euro) VALUES (?,?,?,?,?,?)
                 ON DUPLICATE KEY UPDATE preco_padrao=VALUES(preco_padrao), preco_network=VALUES(preco_network),
-                    preco_auxiliar=VALUES(preco_auxiliar), preco_dolar=VALUES(preco_dolar), preco_euro=VALUES(preco_euro)')
+                    preco_auxiliar=VALUES(preco_auxiliar), preco_dolar=VALUES(preco_dolar), preco_euro=VALUES(preco_euro),
+                    status=\'ativo\'')
                 ->execute([$pid, $pp, $pn, $pa, $pd, $pe]);
             flash('success', 'Preço salvo!');
         } elseif ($a === 'editar') {
@@ -70,8 +71,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ->execute([$pp, $pn, $pa, $pd, $pe, (int)$_POST['id']]);
             flash('success', 'Preço atualizado!');
         } elseif ($a === 'excluir') {
-            db()->prepare('DELETE FROM tabela_precos WHERE id=?')->execute([(int)$_POST['id']]);
-            flash('success', 'Preço removido!');
+            // Soft delete: a linha fica no banco, mas deixa de servir de base para novos pedidos
+            db()->prepare("UPDATE tabela_precos SET status='inativo' WHERE id=?")->execute([(int)$_POST['id']]);
+            flash('success', 'Preço inativado! Para restaurar, cadastre o preço do produto novamente.');
         } elseif ($a === 'importar') {
             $dados = json_decode($_POST['dados'] ?? '[]', true);
             if (!is_array($dados)) throw new Exception('Dados inválidos.');
@@ -93,7 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $exists->execute([$prodId]);
                 $existId = $exists->fetchColumn();
                 if ($existId) {
-                    db()->prepare('UPDATE tabela_precos SET preco_padrao=?,preco_network=?,preco_auxiliar=?,preco_dolar=?,preco_euro=? WHERE id=?')
+                    db()->prepare("UPDATE tabela_precos SET preco_padrao=?,preco_network=?,preco_auxiliar=?,preco_dolar=?,preco_euro=?,status='ativo' WHERE id=?")
                         ->execute([$pp, $pn, $pa, $pd, $pe, $existId]);
                     $upd++;
                 } else {
@@ -121,6 +123,12 @@ $params = [':q' => $busca, ':qlike' => "%$busca%", ':qlike2' => "%$busca%"];
 if ($filtro_status) {
     $sql .= ' AND p.status = :status';
     $params[':status'] = $filtro_status;
+}
+$filtro_status_preco = $_GET['status_preco'] ?? 'ativo';
+if (!in_array($filtro_status_preco, ['ativo', 'inativo'], true)) $filtro_status_preco = '';
+if ($filtro_status_preco) {
+    $sql .= ' AND t.status = :status_preco';
+    $params[':status_preco'] = $filtro_status_preco;
 }
 $sql .= ' ORDER BY p.descricao_pt';
 $tabelaStmt = db()->prepare($sql);
@@ -220,18 +228,26 @@ require_once LAYOUT_PATH . '/header.php';
             <input type="text" name="q" class="form-control" placeholder="Código ou descrição do produto..." value="<?= e($busca) ?>" autofocus>
         </div>
         <div class="col-md-2">
-            <label class="form-label fw-semibold small mb-1">Status</label>
+            <label class="form-label fw-semibold small mb-1">Status do produto</label>
             <select name="status" class="form-select">
                 <option value="">Todos</option>
                 <option value="ativo"   <?= $filtro_status === 'ativo'   ? 'selected' : '' ?>>Ativo</option>
                 <option value="inativo" <?= $filtro_status === 'inativo' ? 'selected' : '' ?>>Inativo</option>
             </select>
         </div>
+        <div class="col-md-2">
+            <label class="form-label fw-semibold small mb-1">Status do preço</label>
+            <select name="status_preco" class="form-select">
+                <option value="">Todos</option>
+                <option value="ativo"   <?= $filtro_status_preco === 'ativo'   ? 'selected' : '' ?>>Ativo</option>
+                <option value="inativo" <?= $filtro_status_preco === 'inativo' ? 'selected' : '' ?>>Inativo</option>
+            </select>
+        </div>
         <div class="col-auto d-flex gap-2">
             <button type="submit" class="btn btn-outline-primary">
                 <i class="bi bi-search me-1"></i>Filtrar
             </button>
-            <?php if ($busca !== '' || $filtro_status !== 'ativo'): ?>
+            <?php if ($busca !== '' || $filtro_status !== 'ativo' || $filtro_status_preco !== 'ativo'): ?>
             <a href="?" class="btn btn-outline-secondary" title="Limpar filtro">
                 <i class="bi bi-x-lg"></i>
             </a>
@@ -268,7 +284,7 @@ require_once LAYOUT_PATH . '/header.php';
                     <td class="text-end text-muted"><?= $t['preco_euro']  !== null ? '€ '   . number_format((float)$t['preco_euro'],  2, ',', '.') : '—' ?></td>
                     <td class="text-end pe-3">
                         <button class="btn btn-sm btn-outline-primary" onclick="editarReg(<?= htmlspecialchars(json_encode($t),ENT_QUOTES) ?>)"><i class="bi bi-pencil"></i></button>
-                        <form method="POST" class="d-inline" onsubmit="return confirm('Remover preço?')">
+                        <form method="POST" class="d-inline" onsubmit="return confirm('Inativar este preço? O produto deixa de ter preço de tabela para novos pedidos; cadastre o preço de novo para restaurar.')">
                             <input type="hidden" name="action" value="excluir">
                             <input type="hidden" name="id" value="<?= $t['id'] ?>">
                             <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>

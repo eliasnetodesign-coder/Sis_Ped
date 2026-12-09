@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $qtd = max(0, (int)($item['quantidade'] ?? 0));
             if ($qtd <= 0) continue;
             $produto_id = (int)($item['produto_id'] ?? $pid);
-            $stmtP = db()->prepare("SELECT p.*, COALESCE($colPreco, p.vendas_varejo) as preco FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id WHERE p.id = ? AND p.status = \"ativo\"");
+            $stmtP = db()->prepare("SELECT p.*, COALESCE($colPreco, p.vendas_varejo) as preco FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id AND t.status = 'ativo' WHERE p.id = ? AND p.status = \"ativo\"");
             $stmtP->execute([$produto_id]);
             $prod = $stmtP->fetch();
             if (!$prod) continue;
@@ -310,7 +310,7 @@ $produtos = db()->query('SELECT p.id, p.codigo_produto, p.codigo_barra, p.descri
     COALESCE(t.preco_network, p.vendas_varejo, 0) as preco_network,
     COALESCE(t.preco_dolar, p.vendas_varejo, 0) as preco_dolar,
     COALESCE(t.preco_euro,  p.vendas_varejo, 0) as preco_euro
-    FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id
+    FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id AND t.status = \'ativo\'
     WHERE p.status = "ativo" ORDER BY p.linha, p.descricao_pt')->fetchAll();
 
 $MA_MERGE = ['MAT APOIO ITALLIAN - BRINDE', 'MAT APOIO ITALLIAN - VENDIDO'];

@@ -76,6 +76,67 @@ function aemBaseUrl(): string {
     return $resolvida;
 }
 
+/**
+ * UFs do cadastro de NCM (sigla => nome exibido), na ordem do formulário. `SP-LR` é a linha de
+ * ICMS de São Paulo para clientes Lucro Real/Presumido (não é uma UF; ver ncm-spec.md#estados).
+ */
+function ncmUfNomes(): array {
+    return [
+        'AC'=>'Acre','AL'=>'Alagoas','AM'=>'Amazonas','AP'=>'Amapá','BA'=>'Bahia','CE'=>'Ceará',
+        'DF'=>'Distrito Federal','ES'=>'Espírito Santo','GO'=>'Goiás','MA'=>'Maranhão','MG'=>'Minas Gerais',
+        'MS'=>'Mato Grosso do Sul','MT'=>'Mato Grosso','PA'=>'Pará','PB'=>'Paraíba','PE'=>'Pernambuco',
+        'PI'=>'Piauí','PR'=>'Paraná','RJ'=>'Rio de Janeiro','RN'=>'Rio Grande do Norte','RO'=>'Rondônia',
+        'RR'=>'Roraima','RS'=>'Rio Grande do Sul','SC'=>'Santa Catarina','SE'=>'Sergipe','SP'=>'São Paulo',
+        'SP-LR'=>'São Paulo (Lucro Real/Presumido)','TO'=>'Tocantins',
+    ];
+}
+
+/** Grafia antiga (nome gravado em ncm_estados.estado antes da sigla) => sigla. Usado só na migração. */
+function ncmUfNomesLegado(): array {
+    return [
+        'Acre'=>'AC','Alagoas'=>'AL','Amazonas'=>'AM','Amapa'=>'AP','Bahia'=>'BA','Ceará'=>'CE',
+        'Distrito Federal'=>'DF','Espirito Santo'=>'ES','Goias'=>'GO','Maranhão'=>'MA','Minas Gerais'=>'MG',
+        'Mato Grosso Sul'=>'MS','Mato Grosso'=>'MT','Para'=>'PA','Paraíba'=>'PB','Pernanbuco'=>'PE',
+        'Piauí'=>'PI','Paraná'=>'PR','Rio de Janeiro'=>'RJ','Rio Grande Norte'=>'RN','Rondônia'=>'RO',
+        'Roraima'=>'RR','Rio Grande Sul'=>'RS','Santa Catarina'=>'SC','Sergipe'=>'SE','São Paulo'=>'SP',
+        'São Paulo (LR/LP)'=>'SP-LR','Tocantins'=>'TO',
+    ];
+}
+
+/**
+ * Senhas (clientes.senha / usuarios.senha): guardadas como hash (`password_hash`). Contas antigas ainda
+ * podem ter a senha em texto puro; ela é aceita no login e regravada como hash ao acertar (migração gradual).
+ */
+function senhaHash(string $senha, int $cost = 10): string {
+    return password_hash($senha, PASSWORD_BCRYPT, ['cost' => $cost]);
+}
+
+/** true quando o valor guardado já é um hash gerado por password_hash(). */
+function senhaEhHash(string $guardada): bool {
+    $info = password_get_info($guardada);
+    return $info['algo'] !== null && $info['algo'] !== 0;
+}
+
+/**
+ * Confere a senha informada com a da linha de `clientes`/`usuarios` e, se acertar, migra o legado
+ * (texto puro ou hash com custo antigo) para o hash atual. $row precisa trazer `id` e `senha`.
+ */
+function senhaConfere(string $tabela, array $row, string $informada): bool {
+    if (!in_array($tabela, ['clientes', 'usuarios'], true)) return false;
+    $guardada = (string)($row['senha'] ?? '');
+    if ($guardada === '' || $informada === '') return false;
+    if (senhaEhHash($guardada)) {
+        if (!password_verify($informada, $guardada)) return false;
+        if (!password_needs_rehash($guardada, PASSWORD_BCRYPT, ['cost' => 10])) return true;
+    } elseif (!hash_equals($guardada, $informada)) {
+        return false;
+    }
+    try {
+        db()->prepare("UPDATE $tabela SET senha = ? WHERE id = ?")->execute([senhaHash($informada), (int)$row['id']]);
+    } catch (Throwable $e) { /* não bloqueia o login se a regravação falhar */ }
+    return true;
+}
+
 function db() {
     static $pdo = null;
     if ($pdo === null) {
@@ -163,6 +224,16 @@ function db() {
             try { $pdo->exec("ALTER TABLE impostos_empresas ADD COLUMN iss DECIMAL(5,2) NOT NULL DEFAULT 0 AFTER csll"); } catch (PDOException $e) {}
             try { $pdo->exec("ALTER TABLE ncm ADD COLUMN pis_accademia DECIMAL(10,4) NULL DEFAULT 0 AFTER cofins"); } catch (PDOException $e) {}
             try { $pdo->exec("ALTER TABLE ncm ADD COLUMN cofins_accademia DECIMAL(10,4) NULL DEFAULT 0 AFTER pis_accademia"); } catch (PDOException $e) {}
+            // Tabela de preços: exclusão vira inativação (soft delete) — spec cadastros/tabela-precos-spec.md#exclusao
+            try { $pdo->exec("ALTER TABLE tabela_precos ADD COLUMN status ENUM('ativo','inativo') NOT NULL DEFAULT 'ativo'"); } catch (PDOException $e) {}
+            // NCM: exclusão vira inativação (soft delete) — spec cadastros/ncm-spec.md#excluir
+            try { $pdo->exec("ALTER TABLE ncm ADD COLUMN status ENUM('ativo','inativo') NOT NULL DEFAULT 'ativo'"); } catch (PDOException $e) {}
+            // NCM: ncm_estados.estado passa a guardar a SIGLA da UF (antes: nome por extenso). 'SP-LR' = linha
+            // específica de SP para clientes Lucro Real/Presumido. Idempotente: só converte o que ainda é nome.
+            try {
+                $stUF = $pdo->prepare('UPDATE ncm_estados SET estado = ? WHERE estado = ?');
+                foreach (ncmUfNomesLegado() as $nomeAntigo => $sigla) $stUF->execute([$sigla, $nomeAntigo]);
+            } catch (PDOException $e) {}
             try { $pdo->exec("CREATE TABLE IF NOT EXISTS webhook_logs (
                 id         INT AUTO_INCREMENT PRIMARY KEY,
                 origem     VARCHAR(50)  NOT NULL,
@@ -1576,7 +1647,7 @@ function campanhasComercialAvaliarPedido(array $itens, int $canalVendaId, int $c
         $prodPorCodigo = [];
         $sql = "SELECT p.id, p.codigo_produto, p.descricao_pt, p.linha, p.grupo, p.subgrupo,
                        COALESCE(t.preco_padrao, p.vendas_varejo, 0) AS preco
-                FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id
+                FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id AND t.status = 'ativo'
                 ORDER BY (p.status = 'ativo') DESC, p.id";
         foreach (db()->query($sql)->fetchAll() as $p) {
             $cod = trim((string)$p['codigo_produto']);
@@ -3734,7 +3805,7 @@ function criarPedidoBonificado(int $clienteId, string $supervisor, string $dataP
     foreach ($bonusAcc as $pid => $q) {
         $q = (int)$q; if ($q <= 0) continue;
         $pr = db()->prepare('SELECT p.descricao_pt, p.codigo_barra, COALESCE(t.preco_network, p.vendas_varejo, 0) AS preco
-                             FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id
+                             FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id AND t.status = \'ativo\'
                              WHERE p.id = ? AND p.status = "ativo"');
         $pr->execute([(int)$pid]); $pr = $pr->fetch();
         if (!$pr) continue;
@@ -3793,7 +3864,7 @@ function criarPedidoImportadoAEM(int $clienteId, string $tipoVenda, array $itens
     $multiLote     = count($itens) > 1;
 
     $prodStmt = db()->prepare("SELECT p.descricao_pt, p.codigo_barra, COALESCE($colPreco, p.vendas_varejo, 0) AS preco
-                                FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id
+                                FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id AND t.status = 'ativo'
                                 WHERE p.id = ? AND p.status = 'ativo'");
     $ins = db()->prepare('INSERT INTO pedidos (numero_pedido,tipo_venda,data_pedido,cliente_id,produto_id,supervisor,codigo_barra,descricao_produto,quantidade_total,valor_total,status,observacoes,lote_id,moeda,desconto_comercial,desconto_diretoria,forma_pagamento) VALUES (?,?,?,?,?,?,?,?,?,?,"comercial",?,?,?,?,?,?)');
 
@@ -3970,19 +4041,13 @@ function calcularMargemItens(array $pedido, array $itensPedido, float $creditoUs
     }
 
     // ===== Detalhamento fiscal (preço Network + impostos do NCM) =====
-    $UF_NOME = [
-        'AC'=>'Acre','AL'=>'Alagoas','AM'=>'Amazonas','AP'=>'Amapa','BA'=>'Bahia','CE'=>'Ceará',
-        'DF'=>'Distrito Federal','ES'=>'Espirito Santo','GO'=>'Goias','MA'=>'Maranhão','MG'=>'Minas Gerais',
-        'MS'=>'Mato Grosso Sul','MT'=>'Mato Grosso','PA'=>'Para','PB'=>'Paraíba','PE'=>'Pernanbuco',
-        'PI'=>'Piauí','PR'=>'Paraná','RJ'=>'Rio de Janeiro','RN'=>'Rio Grande Norte','RO'=>'Rondônia',
-        'RR'=>'Roraima','RS'=>'Rio Grande Sul','SC'=>'Santa Catarina','SE'=>'Sergipe','SP'=>'São Paulo','TO'=>'Tocantins',
-    ];
+    $UF_NOME       = ncmUfNomes(); // sigla => nome; ncm_estados.estado guarda a sigla
     $clienteUF     = strtoupper(trim($pedido['cliente_uf'] ?? ''));
     $clienteRegime = $pedido['cliente_regime'] ?? '';
-    $ufNome        = $UF_NOME[$clienteUF] ?? null;
-    // SP com regime Lucro Real/Presumido usa a alíquota de ICMS específica "São Paulo (LR/LP)".
+    $ufNome        = isset($UF_NOME[$clienteUF]) ? $clienteUF : null; // chave em ncm_estados.estado
+    // SP com regime Lucro Real/Presumido usa a alíquota de ICMS específica (linha 'SP-LR').
     if ($clienteUF === 'SP' && in_array($clienteRegime, ['Lucro Real', 'Lucro Presumido'], true)) {
-        $ufNome = 'São Paulo (LR/LP)';
+        $ufNome = 'SP-LR';
     }
     $ehLocal    = ($clienteUF !== '' && $clienteUF === EMPRESA_UF);
     $icmsTipoLabel = $clienteUF === '' ? '—' : ($ehLocal ? 'Local (' . $clienteUF . ')' : 'Interestadual (' . EMPRESA_UF . '→' . $clienteUF . ')');
@@ -4544,7 +4609,7 @@ function poolProdutosBonifLista(string $codigo): array {
                                 COALESCE(t.preco_network, p.vendas_varejo, 0) AS preco
                          FROM campanha_bonificacao cb
                          JOIN produtos p ON p.id = cb.produto_id
-                         LEFT JOIN tabela_precos t ON t.produto_id = p.id
+                         LEFT JOIN tabela_precos t ON t.produto_id = p.id AND t.status = 'ativo'
                          WHERE cb.codigo_campanha = ? AND p.status = 'ativo' ORDER BY p.descricao_pt");
     $lp->execute([$codigo]);
     return array_map('_bonifProdRow', $lp->fetchAll());
@@ -4573,7 +4638,7 @@ function poolProdutosBonifCategoria(string $codigo): array {
     $sql = "SELECT p.id, p.codigo_produto, p.descricao_pt, p.multiplo,
                    COALESCE(t.preco_network, p.vendas_varejo, 0) AS preco
             FROM produtos p
-            LEFT JOIN tabela_precos t ON t.produto_id = p.id
+            LEFT JOIN tabela_precos t ON t.produto_id = p.id AND t.status = 'ativo'
             WHERE p.status = 'ativo' AND (" . implode(' OR ', $cond) . ") ORDER BY p.descricao_pt";
     $st = db()->prepare($sql);
     $st->execute($params);
@@ -4655,7 +4720,7 @@ function bonusExportacaoSelecionavel(float $valorBase, string $moeda = 'BRL'): a
     $rows = db()->query("SELECT p.id, p.codigo_produto, p.descricao_pt, p.multiplo,
                                 COALESCE($col, t.preco_network, p.vendas_varejo, 0) AS preco
                          FROM produtos p
-                         LEFT JOIN tabela_precos t ON t.produto_id = p.id
+                         LEFT JOIN tabela_precos t ON t.produto_id = p.id AND t.status = 'ativo'
                          WHERE p.status = 'ativo' ORDER BY p.descricao_pt")->fetchAll();
     $produtos = [];
     foreach ($rows as $p) {

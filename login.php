@@ -18,7 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->execute([$login]);
         $cliente = $stmt->fetch();
 
-        if ($cliente && $cliente['senha'] === $senha) {
+        if ($cliente && senhaConfere('clientes', $cliente, $senha)) {
             $_SESSION['usuario'] = [
                 'id'    => $cliente['id'],
                 'nome'  => $cliente['razao_social'],
@@ -55,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->execute([$login]);
         $usuario = $stmt->fetch();
 
-        if ($usuario && $usuario['senha'] === $senha) {
+        if ($usuario && senhaConfere('usuarios', $usuario, $senha)) {
             $sessionUser = [
                 'id'    => $usuario['id'],
                 'nome'  => $usuario['nome'],

@@ -18,7 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $tabela = ($u['tipo'] === 'cliente') ? 'clientes' : 'usuarios';
         db()->prepare("UPDATE $tabela SET senha=?, senha_temporaria=0 WHERE id=?")
-           ->execute([$nova, $u['id']]);
+           ->execute([senhaHash($nova), $u['id']]);
 
         $_SESSION['usuario']['must_change'] = false;
         flash('success', t('Senha alterada com sucesso!'));

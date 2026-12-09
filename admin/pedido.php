@@ -51,7 +51,7 @@ function recalcularDescontosCampanha(string $lote_id, float $dCliente, float $dC
                COALESCE($colPreco, pr.vendas_varejo) AS preco
         FROM pedidos p
         JOIN produtos pr ON pr.id = p.produto_id
-        LEFT JOIN tabela_precos t ON t.produto_id = pr.id
+        LEFT JOIN tabela_precos t ON t.produto_id = pr.id AND t.status = 'ativo'
         WHERE p.lote_id = ?
     ");
     $stmt->execute([$lote_id]);
@@ -153,7 +153,7 @@ function recalcularValorItem(int $id): void {
     if (!$row) return;
     $colPreco = colPrecoMoeda($row['moeda'] ?? 'BRL');
     $prod = db()->prepare("SELECT p.*, COALESCE($colPreco, p.vendas_varejo) AS preco
-                           FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id WHERE p.id = ?");
+                           FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id AND t.status = 'ativo' WHERE p.id = ?");
     $prod->execute([(int)$row['produto_id']]);
     $prod = $prod->fetch();
     if (!$prod) return;
@@ -285,7 +285,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $tipo       = $_POST['tipo_venda'] === 'bonificacao' ? 'bonificacao' : 'venda';
                 $obs        = trim($_POST['observacoes'] ?? '');
                 $colPreco = colPrecoMoeda($ped['moeda'] ?? 'BRL');
-                $prod = db()->prepare("SELECT p.*, COALESCE($colPreco, p.vendas_varejo) as preco FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id WHERE p.id = ?");
+                $prod = db()->prepare("SELECT p.*, COALESCE($colPreco, p.vendas_varejo) as preco FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id AND t.status = 'ativo' WHERE p.id = ?");
                 $prod->execute([$produto_id]);
                 $prod = $prod->fetch();
                 if (!$prod) throw new Exception('Produto inválido.');
@@ -342,7 +342,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $tipo = $_POST['tipo_venda'] === 'bonificacao' ? 'bonificacao' : 'venda';
             $obs  = trim($_POST['observacoes'] ?? '');
             $colPreco = colPrecoMoeda($ped['moeda'] ?? 'BRL');
-            $prod = db()->prepare("SELECT p.*, COALESCE($colPreco, p.vendas_varejo) as preco FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id WHERE p.id = ?");
+            $prod = db()->prepare("SELECT p.*, COALESCE($colPreco, p.vendas_varejo) as preco FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id AND t.status = 'ativo' WHERE p.id = ?");
             $prod->execute([$produto_id]);
             $prod = $prod->fetch();
             if (!$prod) throw new Exception('Produto inválido.');
@@ -516,7 +516,7 @@ $margemNegociacao = (float)($pedido['margem_negociacao'] ?? 0);
 //   $competenciaPedido, $impItens e os totais $impTotal*/$impDelta* do waterfall.
 extract(calcularMargemPedido($pedidoId));
 
-$produtos = db()->query("SELECT p.id, p.descricao_pt, p.codigo_produto, p.codigo_barra, p.multiplo, p.linha, p.grupo, p.subgrupo, COALESCE($colPreco, p.vendas_varejo) as preco FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id WHERE p.status = \"ativo\" ORDER BY p.descricao_pt")->fetchAll();
+$produtos = db()->query("SELECT p.id, p.descricao_pt, p.codigo_produto, p.codigo_barra, p.multiplo, p.linha, p.grupo, p.subgrupo, COALESCE($colPreco, p.vendas_varejo) as preco FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id AND t.status = 'ativo' WHERE p.status = \"ativo\" ORDER BY p.descricao_pt")->fetchAll();
 $campanhas_edit = db()->query('SELECT produto_id, linha, grupo, subgrupo, quantidade, desconto, codigo_campanha FROM campanhas WHERE ' . campanhaVigenteSql() . ' ORDER BY desconto DESC')->fetchAll();
 
 // Logs do pedido — busca por numero_pedido para incluir todos os itens do lote

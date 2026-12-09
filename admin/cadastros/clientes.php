@@ -7,6 +7,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         // Campos do formulário de cadastro — só existem em criar/editar
         if ($a === 'criar' || $a === 'editar') {
+            // Validações no servidor (spec clientes-spec.md): Razão Social obrigatória, e-mail único, faixas de desconto/bônus
+            if (trim((string)($_POST['razao_social'] ?? '')) === '') throw new Exception('Razão Social é obrigatória.');
+            $emailForm = trim((string)($_POST['email'] ?? ''));
+            if ($emailForm !== '') {
+                $dupE = db()->prepare('SELECT id FROM clientes WHERE LOWER(email) = LOWER(?) AND id <> ? LIMIT 1');
+                $dupE->execute([$emailForm, $a === 'editar' ? (int)$_POST['id'] : 0]);
+                if ($dupE->fetchColumn()) throw new Exception('Já existe um cliente com este e-mail.');
+            }
+            $descCli = (float)($_POST['desconto_cliente'] ?? 0);
+            if ($descCli < 0 || $descCli > 100) throw new Exception('Desconto do Cliente deve ficar entre 0 e 100%.');
+            $bdForm = (float)($_POST['bonus_desempenho'] ?? 0);
+            if ($bdForm < 0 || $bdForm > 4) throw new Exception('Bônus Desempenho deve ficar entre 0 e 4%.');
+            $maRaw = trim((string)($_POST['material_apoio'] ?? '0'));
+            if ($maRaw === '') $maRaw = '0';
+            if (!ctype_digit($maRaw) || (int)$maRaw > 5) throw new Exception('Bônus Material de Apoio deve ser um número inteiro entre 0 e 5%.');
             $d = [
                 $_POST['codigo_cliente'], $_POST['cnpj'], $_POST['cpf'], $_POST['razao_social'],
                 $_POST['cep'], $_POST['endereco'], $_POST['numero'], $_POST['complemento'],
@@ -35,19 +50,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($a === 'criar') {
             if (!$_POST['senha']) throw new Exception('Senha obrigatória.');
-            $d[] = $_POST['senha'];
+            $d[] = senhaHash((string)$_POST['senha']);
             db()->prepare('INSERT INTO clientes (codigo_cliente,cnpj,cpf,razao_social,cep,endereco,numero,complemento,bairro,cidade,estado,pais,telefone1,telefone2,email,supervisor,canal_venda_id,desconto_cliente,desconto_canal,limite_credito,idioma,moeda,status,bonus_desempenho,material_apoio,regime_tributario,senha) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')->execute($d);
             flash('success', 'Cliente criado com sucesso!');
         } elseif ($a === 'editar') {
             $d[] = (int)$_POST['id'];
             db()->prepare('UPDATE clientes SET codigo_cliente=?,cnpj=?,cpf=?,razao_social=?,cep=?,endereco=?,numero=?,complemento=?,bairro=?,cidade=?,estado=?,pais=?,telefone1=?,telefone2=?,email=?,supervisor=?,canal_venda_id=?,desconto_cliente=?,desconto_canal=?,limite_credito=?,idioma=?,moeda=?,status=?,bonus_desempenho=?,material_apoio=?,regime_tributario=? WHERE id=?')->execute($d);
             if ($_POST['senha']) {
-                db()->prepare('UPDATE clientes SET senha=? WHERE id=?')->execute([$_POST['senha'], (int)$_POST['id']]);
+                db()->prepare('UPDATE clientes SET senha=? WHERE id=?')->execute([senhaHash((string)$_POST['senha']), (int)$_POST['id']]);
             }
             flash('success', 'Cliente atualizado!');
         } elseif ($a === 'excluir') {
-            db()->prepare('DELETE FROM clientes WHERE id=?')->execute([(int)$_POST['id']]);
-            flash('success', 'Cliente excluído!');
+            // Soft delete: preserva pedidos, contas a receber e créditos do cliente
+            db()->prepare("UPDATE clientes SET status='inativo' WHERE id=?")->execute([(int)$_POST['id']]);
+            flash('success', 'Cliente inativado!');
         } elseif ($a === 'importar') {
             $dados = json_decode($_POST['dados'] ?? '[]', true);
             if (!is_array($dados)) throw new Exception('Dados inválidos.');
@@ -113,7 +129,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     db()->prepare('UPDATE clientes SET ' . implode(',', $cols) . ' WHERE id=?')->execute($vals);
                     $upd++;
                 } else {
-                    $senha = str_pad(rand(0, 9999999), 8, '0', STR_PAD_LEFT);
+                    // Senha inicial aleatória que ninguém conhece (hash de custo baixo: são centenas por lote)
+                    $senha = senhaHash(bin2hex(random_bytes(6)), 4);
                     db()->prepare('INSERT INTO clientes (codigo_cliente,cnpj,cpf,razao_social,cep,endereco,numero,complemento,bairro,cidade,estado,pais,telefone1,telefone2,email,supervisor,canal_venda_id,desconto_cliente,limite_credito,idioma,moeda,status,regime_tributario,senha) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
                         ->execute([$f['codigo_cliente'],$f['cnpj'],'',$f['razao_social'],$f['cep'],$f['endereco'],$f['numero'],$f['complemento'],$f['bairro'],$f['cidade'],$f['estado'],$f['pais'],$f['telefone1'],'',$f['email'],$f['supervisor'],null,0,0,'pt','BRL',$f['status'],$f['regime_tributario'],$senha]);
                     $ins++;
@@ -256,7 +273,7 @@ require_once LAYOUT_PATH . '/header.php';
                     <td><?= statusBadge($c['status']) ?></td>
                     <td>
                         <button class="btn btn-sm btn-outline-primary" onclick="editarReg(<?= htmlspecialchars(json_encode($c), ENT_QUOTES) ?>)"><i class="bi bi-pencil"></i></button>
-                        <form method="POST" class="d-inline" onsubmit="return confirm('Excluir cliente?')">
+                        <form method="POST" class="d-inline" onsubmit="return confirm('Excluir este cliente? Ele será inativado e some da listagem padrão.')">
                             <input type="hidden" name="action" value="excluir">
                             <input type="hidden" name="id" value="<?= $c['id'] ?>">
                             <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
@@ -275,7 +292,7 @@ require_once LAYOUT_PATH . '/header.php';
 <div class="modal fade" id="modal" tabindex="-1">
     <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <div class="modal-content">
-            <form method="POST">
+            <form method="POST" onsubmit="var c=document.getElementById('f16'); return (c && c.value) || confirm('Cliente sem canal de venda. Deseja continuar?');">
                 <input type="hidden" name="action" id="fa" value="criar">
                 <input type="hidden" name="id" id="fi">
                 <input type="hidden" name="_q" value="<?= e($busca) ?>">

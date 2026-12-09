@@ -52,13 +52,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_POST['ncm_id'] ?: null, $_POST['cest'], $_POST['status'],
             ];
             if ($_POST['preco_padrao'] !== '' && (float)$_POST['preco_padrao'] < 0) throw new Exception('Preço Padrão não pode ser negativo.');
+            // Validações (spec produtos-spec.md#campos): código e descrição PT obrigatórios, código único, múltiplo >= 1
+            $d[0] = trim((string)$d[0]);
+            if ($d[0] === '') throw new Exception('Código do Produto é obrigatório.');
+            if (trim((string)$d[5]) === '') throw new Exception('Descrição (PT) é obrigatória.');
+            $dup = db()->prepare('SELECT id FROM produtos WHERE codigo_produto = ? AND id <> ? LIMIT 1');
+            $dup->execute([$d[0], $a === 'editar' ? (int)$_POST['id'] : 0]);
+            if ($dup->fetchColumn()) throw new Exception('Já existe um produto com este código.');
+            $d[12] = max(1, (int)$d[12]);
             if ($a === 'criar') {
                 db()->prepare('INSERT INTO produtos (codigo_produto,linha,grupo,subgrupo,codigo_barra,descricao_pt,descricao_en,descricao_es,desc_cliente_pt,desc_cliente_en,desc_cliente_es,nuance,multiplo,vendas_distribuidor,vendas_varejo,vendas_exportacao,ncm_id,cest,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')->execute($d);
                 // Inserir preço padrão
                 $pid = db()->lastInsertId();
                 if ($_POST['preco_padrao']) {
                     db()->prepare('INSERT INTO tabela_precos (produto_id, preco_padrao) VALUES (?,?)
-                        ON DUPLICATE KEY UPDATE preco_padrao=VALUES(preco_padrao)')->execute([$pid, (float)$_POST['preco_padrao']]);
+                        ON DUPLICATE KEY UPDATE preco_padrao=VALUES(preco_padrao), status=\'ativo\'')->execute([$pid, (float)$_POST['preco_padrao']]);
                 }
                 flash('success', 'Produto criado com sucesso!');
             } else {
@@ -66,7 +74,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 db()->prepare('UPDATE produtos SET codigo_produto=?,linha=?,grupo=?,subgrupo=?,codigo_barra=?,descricao_pt=?,descricao_en=?,descricao_es=?,desc_cliente_pt=?,desc_cliente_en=?,desc_cliente_es=?,nuance=?,multiplo=?,vendas_distribuidor=?,vendas_varejo=?,vendas_exportacao=?,ncm_id=?,cest=?,status=? WHERE id=?')->execute($d);
                 if ($_POST['preco_padrao']) {
                     db()->prepare('INSERT INTO tabela_precos (produto_id, preco_padrao) VALUES (?,?)
-                        ON DUPLICATE KEY UPDATE preco_padrao=VALUES(preco_padrao)')->execute([(int)$_POST['id'], (float)$_POST['preco_padrao']]);
+                        ON DUPLICATE KEY UPDATE preco_padrao=VALUES(preco_padrao), status=\'ativo\'')->execute([(int)$_POST['id'], (float)$_POST['preco_padrao']]);
                 }
                 flash('success', 'Produto atualizado com sucesso!');
             }
@@ -85,12 +93,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         } elseif ($a === 'excluir') {
-            $cod = db()->prepare('SELECT codigo_produto FROM produtos WHERE id=?');
-            $cod->execute([(int)$_POST['id']]);
-            $cod = $cod->fetchColumn();
-            db()->prepare('DELETE FROM produtos WHERE id=?')->execute([(int)$_POST['id']]);
-            if ($cod !== false) db()->prepare('DELETE FROM kit_composicao WHERE kit_codigo=?')->execute([$cod]);
-            flash('success', 'Produto excluído!');
+            // Soft delete: bloqueado se houver pedido em andamento com o produto; kit_composicao é preservada.
+            $id = (int)$_POST['id'];
+            $bq = db()->prepare("SELECT COUNT(*) FROM pedidos WHERE produto_id = ? AND status IN ('comercial','financeiro','faturamento')");
+            $bq->execute([$id]);
+            if ((int)$bq->fetchColumn() > 0) throw new Exception('Existem pedidos em andamento com este produto.');
+            db()->prepare("UPDATE produtos SET status='inativo' WHERE id=?")->execute([$id]);
+            flash('success', 'Produto inativado!');
         } elseif ($a === 'importar') {
             $dados = json_decode($_POST['dados'] ?? '[]', true);
             if (!is_array($dados)) throw new Exception('Dados inválidos.');
@@ -106,7 +115,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $ncm_code = trim($row['ncm'] ?? '');
                 $ncm_norm = preg_replace('/[^0-9]/', '', $ncm_code);
                 if ($ncm_norm !== '') {
-                    $nq = db()->prepare("SELECT id FROM ncm WHERE REPLACE(REPLACE(REPLACE(ncm,'.',''),' ',''),'-','') = ? ORDER BY id LIMIT 1");
+                    $nq = db()->prepare("SELECT id FROM ncm WHERE status = 'ativo' AND REPLACE(REPLACE(REPLACE(ncm,'.',''),' ',''),'-','') = ? ORDER BY id LIMIT 1");
                     $nq->execute([$ncm_norm]);
                     $ncm_id = $nq->fetchColumn() ?: null;
                     // NCM não cadastrado: cria automaticamente um registro mínimo (código limpo)
@@ -185,7 +194,8 @@ $produtos = $produtos->fetchAll();
 
 $linhas = db()->query("SELECT DISTINCT linha FROM produtos WHERE linha IS NOT NULL AND linha <> '' ORDER BY linha")->fetchAll(PDO::FETCH_COLUMN);
 
-$ncms = db()->query('SELECT * FROM ncm ORDER BY nome_categoria')->fetchAll();
+// NCMs ativos + os inativos ainda referenciados por algum produto (para não perder o vínculo ao editar)
+$ncms = db()->query("SELECT * FROM ncm WHERE status = 'ativo' OR id IN (SELECT ncm_id FROM produtos WHERE ncm_id IS NOT NULL) ORDER BY nome_categoria")->fetchAll();
 
 // Composição dos KITs (banco) — nome resolvido pelo produto atual, com fallback ao snapshot
 $kitComposicao = [];
@@ -306,7 +316,7 @@ require_once LAYOUT_PATH . '/header.php';
                         <button class="btn btn-sm btn-outline-primary" onclick="editarRegistro(<?= htmlspecialchars(json_encode($p), ENT_QUOTES) ?>, this)">
                             <i class="bi bi-pencil"></i>
                         </button>
-                        <form method="POST" class="d-inline" onsubmit="return confirm('Excluir este produto?')">
+                        <form method="POST" class="d-inline" onsubmit="return confirm('Excluir este produto? Ele será inativado e some da listagem padrão.')">
                             <input type="hidden" name="action" value="excluir">
                             <input type="hidden" name="id" value="<?= $p['id'] ?>">
                             <input type="hidden" name="_qs" value="<?= e($_SERVER['QUERY_STRING']) ?>">
@@ -414,7 +424,7 @@ require_once LAYOUT_PATH . '/header.php';
                                     <select name="ncm_id" id="f_ncm" class="form-select">
                                         <option value="">Selecione...</option>
                                         <?php foreach ($ncms as $n): ?>
-                                        <option value="<?= $n['id'] ?>"><?= e($n['ncm']) ?> — <?= e($n['nome_categoria']) ?></option>
+                                        <option value="<?= $n['id'] ?>"><?= e($n['ncm']) ?> — <?= e($n['nome_categoria']) ?><?= $n['status'] === 'inativo' ? ' (inativo)' : '' ?></option>
                                         <?php endforeach; ?>
                                     </select>
                                 </div>

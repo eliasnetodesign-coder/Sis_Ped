@@ -14,6 +14,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ON DUPLICATE KEY UPDATE meta_cliente=VALUES(meta_cliente)')->execute($d);
             flash('success', 'Meta criada!');
         } elseif ($a === 'editar') {
+            $dup = db()->prepare('SELECT id FROM metas WHERE cliente_id=? AND trimestre=? AND ano=? AND id<>? LIMIT 1');
+            $dup->execute([$d[0], $d[1], $d[2], (int)$_POST['id']]);
+            if ($dup->fetchColumn()) throw new Exception('Já existe uma meta deste cliente para este trimestre/ano.');
             $d[] = (int)$_POST['id'];
             db()->prepare('UPDATE metas SET cliente_id=?,trimestre=?,ano=?,meta_cliente=? WHERE id=?')->execute($d);
             flash('success', 'Meta atualizada!');

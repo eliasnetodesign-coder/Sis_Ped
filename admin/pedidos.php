@@ -45,7 +45,7 @@ if (isset($_GET['ajax_aem_preview'])) {
         $temCusto = true;
         if ($prod) {
             if ($r['tipoVenda'] !== 'bonificacao') {
-                $pv = db()->prepare("SELECT $colPreco FROM tabela_precos t WHERE t.produto_id = ?");
+                $pv = db()->prepare("SELECT $colPreco FROM tabela_precos t WHERE t.produto_id = ? AND t.status = 'ativo'");
                 $pv->execute([$prod['id']]);
                 $preco = $pv->fetchColumn();
                 $temValor = $preco !== false && $preco !== null && (float)$preco > 0;
@@ -214,7 +214,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'impor
             if (!$prod) { $naoMapeados[] = $it['codigoAEM'] . ' - ' . $it['nomeProduto']; continue; }
 
             if ($r['tipoVenda'] !== 'bonificacao') {
-                $pv = db()->prepare("SELECT $colPreco FROM tabela_precos t WHERE t.produto_id = ?");
+                $pv = db()->prepare("SELECT $colPreco FROM tabela_precos t WHERE t.produto_id = ? AND t.status = 'ativo'");
                 $pv->execute([$prod['id']]);
                 $preco = $pv->fetchColumn();
                 if ($preco === false || $preco === null || (float)$preco <= 0) {

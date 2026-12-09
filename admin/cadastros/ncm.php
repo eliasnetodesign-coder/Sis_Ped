@@ -2,8 +2,8 @@
 require_once __DIR__ . '/../../config.php';
 requireComercial();
 
-// Lista fixa de estados (mesma ordem/grafia da planilha)
-$ESTADOS = ['Acre','Alagoas','Amazonas','Amapa','Bahia','Ceará','Distrito Federal','Espirito Santo','Goias','Maranhão','Minas Gerais','Mato Grosso Sul','Mato Grosso','Para','Paraíba','Pernanbuco','Piauí','Paraná','Rio de Janeiro','Rio Grande Norte','Rondônia','Roraima','Rio Grande Sul','Santa Catarina','Sergipe','São Paulo','São Paulo (LR/LP)','Tocantins'];
+// UFs do formulário (sigla => nome). ncm_estados.estado guarda a SIGLA; 'SP-LR' = SP p/ Lucro Real/Presumido.
+$ESTADOS = ncmUfNomes();
 
 // Converte entrada do form em decimal ou null
 function nv($v) {
@@ -12,12 +12,39 @@ function nv($v) {
     return (float)str_replace(',', '.', $v);
 }
 
+// Id de outro NCM ATIVO com o mesmo código (ignora pontos, traços e espaços) E a mesma categoria
+// (Produto / Categoria, sem diferenciar maiúsculas), ou null. O mesmo código com categorias
+// diferentes é permitido (ex.: 3305.90.00 "Outras Preparações" e "Tintura").
+function ncmDuplicado(string $codigo, string $categoria, int $ignorarId = 0): ?int {
+    $norm = preg_replace('/[^0-9A-Za-z]/', '', $codigo);
+    if ($norm === '') return null;
+    $q = db()->prepare("SELECT id FROM ncm WHERE status = 'ativo' AND id <> ?
+                        AND REPLACE(REPLACE(REPLACE(ncm,'.',''),' ',''),'-','') = ?
+                        AND LOWER(TRIM(nome_categoria)) = LOWER(TRIM(?)) LIMIT 1");
+    $q->execute([$ignorarId, $norm, $categoria]);
+    $id = $q->fetchColumn();
+    return $id ? (int)$id : null;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = $_POST['action'] ?? '';
     try {
         if ($a === 'excluir') {
-            db()->prepare('DELETE FROM ncm WHERE id=?')->execute([(int)$_POST['id']]);
+            // Soft delete: bloqueado se houver produto ATIVO vinculado; ncm_estados é preservado.
+            $id = (int)$_POST['id'];
+            $q = db()->prepare("SELECT COUNT(*) FROM produtos WHERE ncm_id = ? AND status = 'ativo'");
+            $q->execute([$id]);
+            if ((int)$q->fetchColumn() > 0) throw new Exception('Existem produtos ativos vinculados a este NCM.');
+            db()->prepare("UPDATE ncm SET status='inativo' WHERE id=?")->execute([$id]);
             flash('success', 'NCM excluído!');
+        } elseif ($a === 'reativar') {
+            $id = (int)$_POST['id'];
+            $q = db()->prepare('SELECT ncm, nome_categoria FROM ncm WHERE id = ?');
+            $q->execute([$id]);
+            $r = $q->fetch();
+            if ($r && ncmDuplicado((string)$r['ncm'], (string)$r['nome_categoria'], $id)) throw new Exception('Já existe um NCM ativo com este código e categoria.');
+            db()->prepare("UPDATE ncm SET status='ativo' WHERE id=?")->execute([$id]);
+            flash('success', 'NCM reativado!');
         } elseif ($a === 'criar' || $a === 'editar') {
             $dados = [
                 trim($_POST['nome_categoria'] ?? ''),
@@ -30,6 +57,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 nv($_POST['pis_accademia'] ?? ''),
                 nv($_POST['cofins_accademia'] ?? ''),
             ];
+            if (ncmDuplicado($dados[1], $dados[0], $a === 'editar' ? (int)$_POST['id'] : 0)) {
+                throw new Exception('Já existe um NCM ativo com este código e categoria.');
+            }
             db()->beginTransaction();
             if ($a === 'criar') {
                 db()->prepare('INSERT INTO ncm (nome_categoria,ncm,cest,ii,ipi,pis,cofins,pis_accademia,cofins_accademia) VALUES (?,?,?,?,?,?,?,?,?)')->execute($dados);
@@ -43,7 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $insE = db()->prepare('INSERT INTO ncm_estados (ncm_id,estado,indice_lp,red_base_lp,indice_sp_ls,red_base_sp,fecep,icms_local,icms_interestadual) VALUES (?,?,?,?,?,?,?,?,?)');
             foreach (($_POST['estados'] ?? []) as $e) {
                 $est = trim($e['estado'] ?? '');
-                if ($est === '') continue;
+                if ($est === '' || !isset($ESTADOS[$est])) continue;
                 $insE->execute([$ncmId, $est, nv($e['indice_lp'] ?? ''), nv($e['red_base_lp'] ?? ''), nv($e['indice_sp_ls'] ?? ''), nv($e['red_base_sp'] ?? ''), nv($e['fecep'] ?? ''), nv($e['icms_local'] ?? ''), nv($e['icms_interestadual'] ?? '')]);
             }
             db()->commit();
@@ -56,7 +86,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Location: ' . BASE_URL . '/admin/cadastros/ncm.php'); exit;
 }
 
-$ncms = db()->query('SELECT * FROM ncm ORDER BY nome_categoria')->fetchAll();
+$verInativos = ($_GET['status'] ?? '') === 'inativo';
+$ncms = db()->query("SELECT * FROM ncm WHERE status = '" . ($verInativos ? 'inativo' : 'ativo') . "' ORDER BY nome_categoria")->fetchAll();
 
 // Carrega estados agrupados por ncm_id
 $estadosByNcm = [];
@@ -88,11 +119,18 @@ require_once LAYOUT_PATH . '/header.php';
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <h4 class="fw-bold mb-0"><i class="bi bi-upc-scan me-2"></i>NCM Cadastrados</h4>
-    <button class="btn btn-primary" onclick="novoReg()"><i class="bi bi-plus-lg me-1"></i>Novo NCM</button>
+    <div class="d-flex gap-2">
+        <?php if ($verInativos): ?>
+        <a class="btn btn-outline-secondary" href="ncm.php"><i class="bi bi-arrow-left me-1"></i>Ver ativos</a>
+        <?php else: ?>
+        <a class="btn btn-outline-secondary" href="ncm.php?status=inativo"><i class="bi bi-archive me-1"></i>Ver inativos</a>
+        <button class="btn btn-primary" onclick="novoReg()"><i class="bi bi-plus-lg me-1"></i>Novo NCM</button>
+        <?php endif; ?>
+    </div>
 </div>
 
 <?php if (!$ncms): ?>
-<div class="card shadow-sm border-0"><div class="card-body text-center text-muted py-5">Nenhum NCM cadastrado.</div></div>
+<div class="card shadow-sm border-0"><div class="card-body text-center text-muted py-5"><?= $verInativos ? 'Nenhum NCM inativo.' : 'Nenhum NCM cadastrado.' ?></div></div>
 <?php else: ?>
 <div class="accordion" id="ncmAccordion">
 <?php foreach ($ncms as $i => $n):
@@ -141,7 +179,7 @@ require_once LAYOUT_PATH . '/header.php';
                         <tbody>
                         <?php foreach ($estados as $e): ?>
                             <tr>
-                                <td class="fw-semibold"><?= e($e['estado']) ?></td>
+                                <td class="fw-semibold"><?= e($ESTADOS[$e['estado']] ?? $e['estado']) ?> <small class="text-muted"><?= e($e['estado']) ?></small></td>
                                 <td class="text-end"><?= pct($e['indice_lp']) ?></td>
                                 <td class="text-end"><?= pct($e['red_base_lp']) ?></td>
                                 <td class="text-end"><?= pct($e['indice_sp_ls']) ?></td>
@@ -159,14 +197,22 @@ require_once LAYOUT_PATH . '/header.php';
                 </div>
                 <!-- Ações -->
                 <div class="d-flex gap-2 mt-3">
+                    <?php if ($verInativos): ?>
+                    <form method="POST">
+                        <input type="hidden" name="action" value="reativar">
+                        <input type="hidden" name="id" value="<?= $n['id'] ?>">
+                        <button class="btn btn-sm btn-outline-success"><i class="bi bi-arrow-counterclockwise me-1"></i>Reativar</button>
+                    </form>
+                    <?php else: ?>
                     <button class="btn btn-sm btn-outline-primary" onclick='editarReg(<?= htmlspecialchars(json_encode($n), ENT_QUOTES) ?>)'>
                         <i class="bi bi-pencil me-1"></i>Editar
                     </button>
-                    <form method="POST" onsubmit="return confirm('Excluir este NCM e todos os seus estados?')">
+                    <form method="POST" onsubmit="return confirm('Excluir este NCM? Ele será inativado (os estados são preservados).')">
                         <input type="hidden" name="action" value="excluir">
                         <input type="hidden" name="id" value="<?= $n['id'] ?>">
                         <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash me-1"></i>Excluir</button>
                     </form>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
@@ -213,11 +259,11 @@ require_once LAYOUT_PATH . '/header.php';
                         </tr>
                     </thead>
                     <tbody id="statesTbody">
-                    <?php foreach ($ESTADOS as $idx => $uf): ?>
-                        <tr data-estado="<?= e($uf) ?>">
+                    <?php $idx = 0; foreach ($ESTADOS as $sigla => $nomeUf): $idx++; ?>
+                        <tr data-estado="<?= e($sigla) ?>">
                             <td class="fw-semibold">
-                                <?= e($uf) ?>
-                                <input type="hidden" name="estados[<?= $idx ?>][estado]" value="<?= e($uf) ?>">
+                                <?= e($nomeUf) ?> <small class="text-muted"><?= e($sigla) ?></small>
+                                <input type="hidden" name="estados[<?= $idx ?>][estado]" value="<?= e($sigla) ?>">
                             </td>
                             <?php foreach (['indice_lp','red_base_lp','indice_sp_ls','red_base_sp','fecep','icms_local','icms_interestadual'] as $f): ?>
                             <td><input type="number" step="0.0001" data-f="<?= $f ?>" name="estados[<?= $idx ?>][<?= $f ?>]" class="form-control form-control-sm" style="min-width:80px"></td>
