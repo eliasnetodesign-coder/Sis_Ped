@@ -236,6 +236,16 @@ function db() {
                 created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 INDEX idx_grupo (grupo_id)
             )"); } catch (PDOException $e) {}
+            try { $pdo->exec("CREATE TABLE IF NOT EXISTS usuarios_logs (
+                id           INT AUTO_INCREMENT PRIMARY KEY,
+                usuario_id   INT NOT NULL,
+                usuario_nome VARCHAR(100) NOT NULL,
+                autor_nome   VARCHAR(100),
+                acao         VARCHAR(30) NOT NULL,
+                detalhes     TEXT,
+                created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_usuario (usuario_id)
+            )"); } catch (PDOException $e) {}
             // Um cliente pertence a no máximo um grupo (falha em silêncio se já houver duplicados)
             try { $pdo->exec("ALTER TABLE grupo_empresas_clientes ADD UNIQUE KEY uq_cliente (cliente_id)"); } catch (PDOException $e) {}
             try { $pdo->exec("CREATE TABLE IF NOT EXISTS impostos_empresas (
@@ -695,6 +705,23 @@ function et(string $pt, ...$args): string {
 }
 
 function usuario() {
+    static $validado = false;
+    $u = $_SESSION['usuario'] ?? null;
+    // Usuário interno: confere uma vez por requisição se continua ativo e com o mesmo perfil
+    // (inativar ou trocar o perfil derruba a sessão aberta). Clientes do portal ficam de fora.
+    if ($u && !$validado && ($u['tipo'] ?? '') !== 'cliente') {
+        $validado = true;
+        try {
+            $st = db()->prepare('SELECT status, tipo_acesso FROM usuarios WHERE id = ?');
+            $st->execute([(int)($u['id'] ?? 0)]);
+            $row = $st->fetch();
+            if (!$row || $row['status'] !== 'ativo' || $row['tipo_acesso'] !== $u['tipo']) {
+                unset($_SESSION['usuario']);
+                flash('warning', 'Seu acesso foi alterado ou desativado. Entre novamente.');
+                return null;
+            }
+        } catch (Throwable $e) { /* falha de banco não derruba a sessão */ }
+    }
     return $_SESSION['usuario'] ?? null;
 }
 

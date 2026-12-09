@@ -19,7 +19,7 @@ Módulo `admin/cadastros/*`. Acesso: `comercial`, `supervisor` ou `tecnologia da
 | **Concessão de Créditos** | `concessao-creditos.php` | [cadastros/concessao-creditos-spec.md](cadastros/concessao-creditos-spec.md) |
 | **Impostos** | `impostos.php` | [cadastros/impostos.md](cadastros/impostos.md) |
 | **Contas a Receber / Pagar (Comercial)** | `contas-receber.php` · `contas-pagar.php` | [cadastros/contas-comercial.md](cadastros/contas-comercial.md) |
-| **Usuários** | `usuarios.php` | [cadastros/usuarios.md](cadastros/usuarios.md) |
+| **Usuários** | `usuarios.php` | [cadastros/usuarios-spec.md](cadastros/usuarios-spec.md) |
 
 ## Agrupamento no menu
 
