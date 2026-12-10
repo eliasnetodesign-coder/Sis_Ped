@@ -240,6 +240,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } else {
                     db()->prepare('UPDATE pedidos SET status = "faturado", data_faturamento = CURDATE() WHERE id = ?')->execute([$id]);
                 }
+                congelarAliquotasPedido($id, $ped['lote_id'] ?: null);
                 logPedido($id, $numPed, 'Faturado', 'faturamento', 'faturado');
                 flash('success', 'Pedido faturado com sucesso!');
             } else {

@@ -257,6 +257,34 @@ function db() {
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )"); } catch (PDOException $e) {}
             try { $pdo->exec("ALTER TABLE impostos_empresas ADD COLUMN iss DECIMAL(5,2) NOT NULL DEFAULT 0 AFTER csll"); } catch (PDOException $e) {}
+            // Impostos (spec cadastros/impostos-spec.md): exclusão vira inativação; a Network passa a ser a empresa
+            // marcada como principal (em vez de achada pelo nome); histórico de alterações.
+            try { $pdo->exec("ALTER TABLE impostos_empresas ADD COLUMN status ENUM('ativo','inativo') NOT NULL DEFAULT 'ativo'"); } catch (PDOException $e) {}
+            try {
+                $pdo->exec("ALTER TABLE impostos_empresas ADD COLUMN principal TINYINT(1) NOT NULL DEFAULT 0");
+                // Só roda na criação da coluna: marca a empresa hoje tratada como Network (1ª, em ordem alfabética,
+                // com "net" no nome; senão a 1ª da lista).
+                $idNet = $pdo->query("SELECT id FROM impostos_empresas WHERE nome LIKE '%net%' ORDER BY nome LIMIT 1")->fetchColumn();
+                if (!$idNet) $idNet = $pdo->query("SELECT id FROM impostos_empresas ORDER BY nome LIMIT 1")->fetchColumn();
+                if ($idNet) $pdo->prepare("UPDATE impostos_empresas SET principal = 1 WHERE id = ?")->execute([$idNet]);
+            } catch (PDOException $e) {}
+            try { $pdo->exec("CREATE TABLE IF NOT EXISTS impostos_logs (
+                id           INT AUTO_INCREMENT PRIMARY KEY,
+                empresa_id   INT NOT NULL,
+                empresa_nome VARCHAR(120) NOT NULL,
+                autor_nome   VARCHAR(100),
+                acao         VARCHAR(30) NOT NULL,
+                detalhes     TEXT,
+                created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_empresa (empresa_id)
+            )"); } catch (PDOException $e) {}
+            // Alíquotas congeladas no pedido ao faturar (a margem do faturado não muda mais com o cadastro).
+            // Na criação da coluna, os pedidos já faturados recebem uma cópia das alíquotas de hoje.
+            try {
+                $pdo->exec("ALTER TABLE pedidos ADD COLUMN aliquotas_json TEXT NULL DEFAULT NULL");
+                $snap = json_encode($pdo->query("SELECT nome, irpj, csll, iss, principal FROM impostos_empresas WHERE status = 'ativo' ORDER BY nome")->fetchAll(PDO::FETCH_ASSOC));
+                $pdo->prepare("UPDATE pedidos SET aliquotas_json = ? WHERE status = 'faturado' AND aliquotas_json IS NULL")->execute([$snap]);
+            } catch (PDOException $e) {}
             try { $pdo->exec("ALTER TABLE ncm ADD COLUMN pis_accademia DECIMAL(10,4) NULL DEFAULT 0 AFTER cofins"); } catch (PDOException $e) {}
             try { $pdo->exec("ALTER TABLE ncm ADD COLUMN cofins_accademia DECIMAL(10,4) NULL DEFAULT 0 AFTER pis_accademia"); } catch (PDOException $e) {}
             // Data de faturamento do pedido (usada na apuração do Bônus de Desempenho). Histórico: data do log de
@@ -3972,6 +4000,34 @@ function criarPedidoImportadoAEM(int $clienteId, string $tipoVenda, array $itens
     return ['numero_pedido' => $numero_pedido, 'primeiro_id' => $criados[0], 'criados' => count($criados)];
 }
 
+/** Empresas ativas do cadastro de Impostos (ordem alfabética), com a marca de empresa principal (Network). */
+function impostosEmpresasAtivas(): array {
+    return db()->query("SELECT nome, irpj, csll, iss, principal FROM impostos_empresas WHERE status = 'ativo' ORDER BY nome")->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/**
+ * Congela no pedido (e em todo o seu lote) as alíquotas das empresas de hoje. Chamada ao FATURAR:
+ * daí em diante a margem do pedido usa essa cópia e não muda mais com o cadastro de Impostos.
+ */
+function congelarAliquotasPedido(int $pedidoId, $loteId = null): void {
+    $json = json_encode(impostosEmpresasAtivas());
+    if ($loteId) db()->prepare('UPDATE pedidos SET aliquotas_json = ? WHERE lote_id = ?')->execute([$json, $loteId]);
+    else         db()->prepare('UPDATE pedidos SET aliquotas_json = ? WHERE id = ?')->execute([$json, $pedidoId]);
+}
+
+/** Valida CNPJ (14 dígitos com dígitos verificadores corretos); aceita com ou sem máscara. */
+function cnpjValido($cnpj): bool {
+    $c = preg_replace('/\D/', '', (string)$cnpj);
+    if (strlen($c) !== 14 || preg_match('/^(\d)\1{13}$/', $c)) return false;
+    foreach ([12, 13] as $n) {
+        $soma = 0; $pos = $n - 7;
+        for ($i = $n; $i >= 1; $i--) { $soma += (int)$c[$n - $i] * $pos--; if ($pos < 2) $pos = 9; }
+        $dv = ($soma % 11) < 2 ? 0 : 11 - ($soma % 11);
+        if ((int)$c[$n] !== $dv) return false;
+    }
+    return true;
+}
+
 /**
  * Cálculo consolidado da MARGEM de um pedido (waterfall: preço padrão -> descontos -> crédito
  * -> impostos por empresa -> custo MP -> custos fixos) + detalhamento fiscal.
@@ -4164,7 +4220,13 @@ function calcularMargemItens(array $pedido, array $itensPedido, float $creditoUs
     $totalAPagarAdmin = max(0, $valorTotalGeral - $descontoPixAdmin - $creditoUsadoAdmin);
 
     // ===== Impostos por Empresa (waterfall: preço padrão → descontos → impostos por empresa → custo MP → custos fixos) =====
-    $impEmpresas = db()->query('SELECT nome, irpj, csll, iss FROM impostos_empresas ORDER BY nome')->fetchAll();
+    // Pedido faturado usa a cópia das alíquotas gravada ao faturar; os demais usam o cadastro de hoje (empresas ativas).
+    $impEmpresas = null;
+    if (($pedido['status'] ?? '') === 'faturado' && !empty($pedido['aliquotas_json'])) {
+        $snapImp = json_decode($pedido['aliquotas_json'], true);
+        if (is_array($snapImp)) $impEmpresas = $snapImp;
+    }
+    if ($impEmpresas === null) $impEmpresas = impostosEmpresasAtivas();
 
     // Custo MP: busca no módulo "Custos dos Produtos" pela competência (mês/ano) da criação do pedido.
     $competenciaPedido = date('Y-m-01', strtotime($pedido['data_pedido']));
@@ -4182,14 +4244,14 @@ function calcularMargemItens(array $pedido, array $itensPedido, float $creditoUs
     $cfStmt->execute([$competenciaPedido]);
     $custoFixoPct = (float)($cfStmt->fetchColumn() ?: 0);
 
-    // Empresa "Network" (recebe os impostos do NCM do produto + seus próprios IRPJ/CSLL/ISS);
+    // Empresa principal ("Network": recebe os impostos do NCM do produto + seus próprios IRPJ/CSLL/ISS);
     // as demais empresas cadastradas entram em blocos subsequentes, só com seus próprios impostos.
     $empNet = null;
-    foreach ($impEmpresas as $ie) { if (stripos($ie['nome'], 'net') !== false) { $empNet = $ie; break; } }
+    foreach ($impEmpresas as $ie) { if (!empty($ie['principal'])) { $empNet = $ie; break; } }
+    if (!$empNet && $impEmpresas) $empNet = $impEmpresas[0]; // sem marca (não deveria ocorrer): a 1ª da lista
     $outrasEmpresas = array_values(array_filter($impEmpresas, function ($ie) use ($empNet) {
-        return !$empNet || $ie['nome'] !== $empNet['nome'];
+        return $ie !== $empNet;
     }));
-    if (!$empNet && $impEmpresas) { $empNet = $impEmpresas[0]; $outrasEmpresas = array_slice($impEmpresas, 1); }
 
     // Canal "Network / Accademia" calcula também o bloco das demais empresas (ex.: Accademia);
     // canal só "Network" não tem esse desdobramento e o imposto Network passa a incidir sobre o Resultado após Descontos.

@@ -393,6 +393,13 @@ $_sectionActive = isset($activeSection) ? $activeSection : '';
                         <i class="bi bi-coin me-2"></i>Concess. Créditos
                     </a>
                 </li>
+                <li class="nav-item">
+                    <a class="nav-link <?= $_pg === 'impostos' ? 'active' : '' ?>"
+                       href="<?= BASE_URL ?>/admin/cadastros/impostos.php"
+                       data-bs-dismiss="offcanvas">
+                        <i class="bi bi-percent me-2"></i>Impostos
+                    </a>
+                </li>
                 <?php endif; ?>
             </ul>
             <?php endif; // financeiro ?>
