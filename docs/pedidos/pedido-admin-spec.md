@@ -104,7 +104,7 @@ comercial ──aprovar──▶ financeiro ──aprovar──▶ faturamento �
 |---|---|---|---|
 | **Aprovar** → Financeiro | `comercial`, `supervisor`, TI | `comercial` | status `financeiro` |
 | **Aprovar** → Faturamento | `financeiro`, TI | `financeiro` | status `faturamento` |
-| **Faturar** ("Confirmar Faturamento") | `financeiro`, TI *(decidido e implementado em 2026-12-10)* | `faturamento` | status `faturado`, `data_faturamento` = hoje, e as alíquotas de Impostos daquele momento ficam gravadas no pedido (`impostos-spec.md#uso`) |
+| **Faturar** ("Confirmar Faturamento") | `financeiro`, TI *(decidido e implementado em 2026-12-10)* | `faturamento` | status `faturado`, `data_faturamento` = hoje, e ficam gravadas no pedido as alíquotas de Impostos (`../cadastros/impostos-spec.md#uso`) e os descontos de cliente e canal (`descontos-spec.md#cliente-canal`) daquele momento |
 | **Retornar ao Comercial** | `financeiro`, TI | `financeiro` ou `faturamento` | status `comercial` |
 | **Cancelar** | `comercial`, `supervisor`, TI | `comercial` | status `reprovado` (exibido como "Cancelado") |
 | **Cancelar** | `financeiro`, TI | `financeiro` ou `faturamento` | idem |

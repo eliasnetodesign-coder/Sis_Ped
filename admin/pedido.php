@@ -48,7 +48,8 @@ function recalcularDescontosCampanha(string $lote_id, float $dCliente, float $dC
         SELECT p.id, p.produto_id, p.quantidade_total, p.tipo_venda,
                p.desconto_comercial, p.desconto_diretoria,
                pr.linha, pr.grupo, pr.subgrupo,
-               COALESCE($colPreco, pr.vendas_varejo) AS preco
+               COALESCE($colPreco, pr.vendas_varejo) AS preco,
+               COALESCE(t.preco_network, pr.vendas_varejo, 0) AS preco_network
         FROM pedidos p
         JOIN produtos pr ON pr.id = p.produto_id
         LEFT JOIN tabela_precos t ON t.produto_id = pr.id AND t.status = 'ativo'
@@ -106,7 +107,8 @@ function recalcularDescontosCampanha(string $lote_id, float $dCliente, float $dC
         $descCliCanal = min(100, $dCliente + $dCanal);
         $fatorComDir  = (1 - min(100, (float)($item['desconto_comercial'] ?? 0)) / 100)
                       * (1 - min(100, (float)($item['desconto_diretoria'] ?? 0)) / 100);
-        $valor = $item['tipo_venda'] === 'bonificacao' ? 0.0
+        // Bonificação vale quantidade × preço Network, sem descontos (spec pedidos/descontos-spec.md#bonificacao)
+        $valor = $item['tipo_venda'] === 'bonificacao' ? (float)$item['quantidade_total'] * (float)($item['preco_network'] ?? 0)
                : (float)$item['quantidade_total'] * (float)($item['preco'] ?? 0)
                  * (1 - $descCliCanal / 100)
                  * $fatorComDir
@@ -119,8 +121,10 @@ function recalcularDescontosCampanha(string $lote_id, float $dCliente, float $dC
 // Melhor desconto de campanha (modelo legado por quantidade + modelo avançado) para um item isolado.
 function melhorCampanhaItem(array $prod, int $qtd, int $canalVendaId, int $clienteId = 0): float {
     $campDesc = 0.0;
-    foreach (db()->query('SELECT produto_id, linha, grupo, subgrupo, quantidade, desconto FROM campanhas WHERE ' . campanhaVigenteSql())->fetchAll() as $camp) {
+    foreach (db()->query('SELECT produto_id, linha, grupo, subgrupo, canal_venda_id, quantidade, desconto FROM campanhas WHERE ' . campanhaVigenteSql())->fetchAll() as $camp) {
         if ((int)$camp['quantidade'] <= 0) continue; // novo modelo (condições) — tratado pelo bloco avançado
+        // Campanha restrita a um canal só vale para clientes desse canal (spec pedidos/descontos-spec.md#campanha)
+        if ($camp['canal_venda_id'] && (int)$camp['canal_venda_id'] !== $canalVendaId) continue;
         if ($qtd < (int)$camp['quantidade']) continue;
         if ($camp['produto_id'] && (int)$camp['produto_id'] !== (int)$prod['id']) continue;
         if (!$camp['produto_id']) {
@@ -152,7 +156,7 @@ function recalcularValorItem(int $id): void {
     $row = $row->fetch();
     if (!$row) return;
     $colPreco = colPrecoMoeda($row['moeda'] ?? 'BRL');
-    $prod = db()->prepare("SELECT p.*, COALESCE($colPreco, p.vendas_varejo) AS preco
+    $prod = db()->prepare("SELECT p.*, COALESCE($colPreco, p.vendas_varejo) AS preco, COALESCE(t.preco_network, p.vendas_varejo, 0) AS preco_network
                            FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id AND t.status = 'ativo' WHERE p.id = ?");
     $prod->execute([(int)$row['produto_id']]);
     $prod = $prod->fetch();
@@ -162,7 +166,7 @@ function recalcularValorItem(int $id): void {
     $descCliCanal = min(100, (float)($row['desconto_cliente'] ?? 0) + (float)($row['desconto_canal'] ?? 0));
     $fatorComDir  = (1 - min(100, (float)($row['desconto_comercial'] ?? 0)) / 100)
                   * (1 - min(100, (float)($row['desconto_diretoria'] ?? 0)) / 100);
-    $valor = $row['tipo_venda'] === 'bonificacao' ? 0.0
+    $valor = $row['tipo_venda'] === 'bonificacao' ? $qtd * (float)$prod['preco_network']
            : $qtd * (float)$prod['preco'] * (1 - $descCliCanal / 100) * $fatorComDir * (1 - $campDesc / 100);
     db()->prepare('UPDATE pedidos SET valor_total = ?, desconto_campanha = ? WHERE id = ?')
         ->execute([$valor, $campDesc ?: null, $id]);
@@ -314,14 +318,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $tipo = $_POST['tipo_venda'] === 'bonificacao' ? 'bonificacao' : 'venda';
             $obs  = trim($_POST['observacoes'] ?? '');
             $colPreco = colPrecoMoeda($ped['moeda'] ?? 'BRL');
-            $prod = db()->prepare("SELECT p.*, COALESCE($colPreco, p.vendas_varejo) as preco FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id AND t.status = 'ativo' WHERE p.id = ?");
+            $prod = db()->prepare("SELECT p.*, COALESCE($colPreco, p.vendas_varejo) as preco, COALESCE(t.preco_network, p.vendas_varejo, 0) as preco_network FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id AND t.status = 'ativo' WHERE p.id = ?");
             $prod->execute([$produto_id]);
             $prod = $prod->fetch();
             if (!$prod) throw new Exception('Produto inválido.');
             $qtd         = $qtdPacotes * max(1, (int)($prod['multiplo'] ?? 1));
             $dCliente    = (float)($ped['desconto_cliente'] ?? 0);
             $dCanal      = (float)($ped['desconto_canal']   ?? 0);
-            $valor_total = $tipo === 'bonificacao' ? 0.0
+            $valor_total = $tipo === 'bonificacao' ? $qtd * (float)$prod['preco_network']
                          : $qtd * (float)$prod['preco'] * (1 - ($dCliente + $dCanal) / 100);
             // Garante lote_id — cria se o pedido ainda não tem
             $lote_id = $ped['lote_id'];
@@ -379,10 +383,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $label = 'Desconto Comercial';
                 $extra = $valorDesc > $limite ? " (limitado pela margem de {$limite}%)" : '';
             } else {
-                $aplicado = $valorDesc; // Diretoria não tem limite
+                $aplicado = min(100, $valorDesc); // Diretoria não tem teto de margem, só a faixa 0–100%
                 db()->prepare('UPDATE pedidos SET desconto_diretoria = ? WHERE id = ?')->execute([$aplicado, $id]);
                 $label = 'Desconto Diretoria';
-                $extra = '';
+                $extra = $valorDesc > 100 ? ' (limitado a 100%)' : '';
             }
             if ($ped['lote_id']) {
                 recalcularDescontosCampanha($ped['lote_id'], (float)($ped['desconto_cliente'] ?? 0), (float)($ped['desconto_canal'] ?? 0));
@@ -393,7 +397,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pct = rtrim(rtrim(number_format($aplicado, 2, ',', '.'), '0'), ',');
             logPedido($id, $numPed, 'Desconto alterado', $ped['status'], $ped['status'], "{$label}: {$pct}%{$extra}");
             $avisoCred = revalidarCreditoPedido($id, $numPed, $ped['status']);
-            flash($avisoCred ? 'warning' : 'success', $label . ' atualizado.' . ($extra ? ' Valor ajustado ao limite da margem de negociação.' : '') . $avisoCred);
+            flash($avisoCred ? 'warning' : 'success', $label . ' atualizado.' . ($extra ? ($tipoDesc === 'comercial' ? ' Valor ajustado ao limite da margem de negociação.' : ' Valor ajustado ao máximo de 100%.') : '') . $avisoCred);
         } elseif ($action === 'remover_item' && $isComercial) {
             $ped = db()->prepare('SELECT p.*, c.desconto_cliente, c.desconto_canal FROM pedidos p LEFT JOIN clientes c ON c.id = p.cliente_id WHERE p.id = ?');
             $ped->execute([$id]);
@@ -983,7 +987,7 @@ moedaCorrente($pedido['moeda'] ?? 'BRL'); ?>
                                 <span class="text-muted">—</span>
                                 <?php endif; ?>
                             </td>
-                            <!-- Desconto Diretoria (sem limite) -->
+                            <!-- Desconto Diretoria (sem teto de margem; faixa 0–100%) -->
                             <td class="text-center">
                                 <?php if ($canEdit && !$ehBonifItem): ?>
                                 <form method="POST" class="d-inline">
@@ -991,7 +995,7 @@ moedaCorrente($pedido['moeda'] ?? 'BRL'); ?>
                                     <input type="hidden" name="tipo_desc" value="diretoria">
                                     <input type="hidden" name="id"        value="<?= $item['id'] ?>">
                                     <div class="input-group input-group-sm mx-auto" style="width:90px">
-                                        <input type="number" name="valor_desc" min="0" step="0.01"
+                                        <input type="number" name="valor_desc" min="0" step="0.01" max="100"
                                                value="<?= rtrim(rtrim(number_format($dDir, 2, '.', ''), '0'), '.') ?>"
                                                class="form-control form-control-sm text-end"
                                                onchange="this.closest('form').submit()">

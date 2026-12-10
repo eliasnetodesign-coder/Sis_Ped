@@ -273,6 +273,15 @@ function db() {
                 ym     CHAR(4) NOT NULL PRIMARY KEY,
                 ultimo INT NOT NULL DEFAULT 0
             )"); } catch (PDOException $e) {}
+            // Descontos de cliente e canal congelados no pedido ao faturar (spec pedidos/descontos-spec.md#cliente-canal).
+            // Na criação das colunas, os pedidos já faturados recebem uma cópia dos percentuais de hoje do cliente.
+            try {
+                $pdo->exec("ALTER TABLE pedidos ADD COLUMN desc_cliente_pct DECIMAL(10,4) NULL DEFAULT NULL");
+                $pdo->exec("ALTER TABLE pedidos ADD COLUMN desc_canal_pct DECIMAL(10,4) NULL DEFAULT NULL");
+                $pdo->exec("UPDATE pedidos p JOIN clientes c ON c.id = p.cliente_id
+                            SET p.desc_cliente_pct = COALESCE(c.desconto_cliente, 0), p.desc_canal_pct = COALESCE(c.desconto_canal, 0)
+                            WHERE p.status = 'faturado'");
+            } catch (PDOException $e) {}
             try { $pdo->exec("CREATE TABLE IF NOT EXISTS impostos_logs (
                 id           INT AUTO_INCREMENT PRIMARY KEY,
                 empresa_id   INT NOT NULL,
@@ -3976,7 +3985,8 @@ function criarPedidoImportadoAEM(int $clienteId, string $tipoVenda, array $itens
         $dDiretoria  = (float)($it['desconto_diretoria'] ?? 0);
         // Comercial e Diretoria entram em cascata (um sobre o resultado do outro), não somados.
         $fatorComDir = (1 - min(100, $dComercial) / 100) * (1 - min(100, $dDiretoria) / 100);
-        $valor_total = $tipoVenda === 'bonificacao' ? 0.0
+        // Bonificação vale quantidade × preço Network ($prod['preco'] já é o preço Network quando bonificação)
+        $valor_total = $tipoVenda === 'bonificacao' ? $qtd * (float)$prod['preco']
                      : $qtd * (float)$prod['preco'] * (1 - $descCliCanal / 100) * $fatorComDir;
         $ins->execute([$numero_pedido, $tipoVenda, $data, $clienteId, $produtoId, $supervisor, $prod['codigo_barra'], $prod['descricao_pt'], $qtd, $valor_total, $obs, $multiLote ? $lote_id : null, $moeda, $dComercial, $dDiretoria, $formaPagto]);
         $criados[] = (int)db()->lastInsertId();
@@ -4011,13 +4021,18 @@ function impostosEmpresasAtivas(): array {
 }
 
 /**
- * Congela no pedido (e em todo o seu lote) as alíquotas das empresas de hoje. Chamada ao FATURAR:
+ * Congela no pedido (e em todo o seu lote) as alíquotas das empresas de hoje e os descontos de cliente e canal. Chamada ao FATURAR:
  * daí em diante a margem do pedido usa essa cópia e não muda mais com o cadastro de Impostos.
  */
 function congelarAliquotasPedido(int $pedidoId, $loteId = null): void {
     $json = json_encode(impostosEmpresasAtivas());
     if ($loteId) db()->prepare('UPDATE pedidos SET aliquotas_json = ? WHERE lote_id = ?')->execute([$json, $loteId]);
     else         db()->prepare('UPDATE pedidos SET aliquotas_json = ? WHERE id = ?')->execute([$json, $pedidoId]);
+    // Também congela os descontos de cliente e canal do cliente daquele momento
+    $sql = 'UPDATE pedidos p JOIN clientes c ON c.id = p.cliente_id
+            SET p.desc_cliente_pct = COALESCE(c.desconto_cliente, 0), p.desc_canal_pct = COALESCE(c.desconto_canal, 0)
+            WHERE ' . ($loteId ? 'p.lote_id = ?' : 'p.id = ?');
+    db()->prepare($sql)->execute([$loteId ?: $pedidoId]);
 }
 
 /** Valida CNPJ (14 dígitos com dígitos verificadores corretos); aceita com ou sem máscara. */
@@ -4214,8 +4229,10 @@ function calcularMargemItens(array $pedido, array $itensPedido, float $creditoUs
     }
 
     // ===== Descontos aplicados e campanhas atingidas (informativo) =====
-    $descCliente   = (float)($pedido['desconto_cliente'] ?? 0);
-    $descCanal     = (float)($pedido['desconto_canal'] ?? 0);
+    // Pedido faturado usa os descontos de cliente e canal gravados ao faturar; os demais usam os de hoje do cliente.
+    $congelado     = ($pedido['status'] ?? '') === 'faturado' && ($pedido['desc_cliente_pct'] ?? null) !== null;
+    $descCliente   = (float)($congelado ? $pedido['desc_cliente_pct'] : ($pedido['desconto_cliente'] ?? 0));
+    $descCanal     = (float)($congelado ? ($pedido['desc_canal_pct'] ?? 0) : ($pedido['desconto_canal'] ?? 0));
     $pedidoCanalId = (int)($pedido['cliente_canal_id'] ?? 0);
     $ehBonifPedido = ($pedido['tipo_venda'] ?? 'venda') === 'bonificacao';
 
