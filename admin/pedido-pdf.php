@@ -15,7 +15,7 @@ $stmt = db()->prepare('SELECT p.*, c.razao_social, c.cnpj, c.cpf, c.cidade, c.es
 $stmt->execute([$pedidoId]);
 $pedido = $stmt->fetch();
 
-if (!$pedido) {
+if (!$pedido || !pedidoVisivelAoUsuario($pedidoId)) {
     header('Location: ' . BASE_URL . '/admin/pedidos.php'); exit;
 }
 
@@ -40,6 +40,12 @@ if (empty($pedidos)) {
 }
 
 $total_geral = array_sum(array_column($pedidos, 'valor_total'));
+// Crédito aplicado e desconto Pix (gravados no 1º item do lote) e Total a Pagar, como no detalhe e no PDF do cliente
+$credito_utilizado = 0.0;
+foreach ($pedidos as $p) { if ((float)($p['credito_utilizado'] ?? 0) > 0) { $credito_utilizado = (float)$p['credito_utilizado']; break; } }
+$desconto_pagamento = 0.0;
+foreach ($pedidos as $p) { if ((float)($p['desconto_pagamento'] ?? 0) > 0) { $desconto_pagamento = (float)$p['desconto_pagamento']; break; } }
+$total_a_pagar = max(0, $total_geral - $desconto_pagamento - $credito_utilizado);
 $data_pedido = $pedidos[0]['data_pedido'];
 $supervisor  = $pedidos[0]['supervisor'] ?? $pedidos[0]['vendedor'];
 $observacoes = $pedidos[0]['observacoes'];
@@ -305,9 +311,29 @@ $tipo_venda  = ($pedido['tipo_venda'] ?? 'venda') === 'bonificacao' ? 'Bonifica�
         <?php endforeach; ?>
 
         <!-- Total Geral -->
+        <?php if ($credito_utilizado > 0 || $desconto_pagamento > 0): ?>
+        <table style="width:100%;border-collapse:collapse;margin-bottom:0">
+            <tr>
+                <td style="text-align:right;padding:6px 8px;color:#555">Subtotal:</td>
+                <td style="text-align:right;padding:6px 8px;min-width:110px;color:#555"><?= moedaBR($total_geral) ?></td>
+            </tr>
+            <?php if ($credito_utilizado > 0): ?>
+            <tr>
+                <td style="text-align:right;padding:4px 8px;color:#198754">Crédito aplicado:</td>
+                <td style="text-align:right;padding:4px 8px;color:#198754;font-weight:600">− <?= moedaBR($credito_utilizado) ?></td>
+            </tr>
+            <?php endif; ?>
+            <?php if ($desconto_pagamento > 0): ?>
+            <tr>
+                <td style="text-align:right;padding:4px 8px;color:#198754">Desconto Pix (5%):</td>
+                <td style="text-align:right;padding:4px 8px;color:#198754;font-weight:600">− <?= moedaBR($desconto_pagamento) ?></td>
+            </tr>
+            <?php endif; ?>
+        </table>
+        <?php endif; ?>
         <div class="total-geral">
-            <span>Total Geral do Pedido</span>
-            <span><?= moedaBR($total_geral) ?></span>
+            <span><?= ($credito_utilizado > 0 || $desconto_pagamento > 0) ? 'Total a Pagar' : 'Total Geral do Pedido' ?></span>
+            <span><?= moedaBR($total_a_pagar) ?></span>
         </div>
 
         <?php if (trim($observacoes ?? '')): ?>

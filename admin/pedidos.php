@@ -659,7 +659,7 @@ $cardDefs = [
                     $isC         = in_array($u['tipo'], ['comercial', 'tecnologia da informacao']);
                     $isF         = in_array($u['tipo'], ['financeiro', 'tecnologia da informacao']);
                     $isS         = $u['tipo'] === 'supervisor';
-                    $canAprovar  = (($isC || $isS) && $s === 'comercial') || ($isF && $s === 'financeiro') || (($isC || $isF) && $s === 'faturamento');
+                    $canAprovar  = (($isC || $isS) && $s === 'comercial') || ($isF && ($s === 'financeiro' || $s === 'faturamento'));
                     $canReprovar = (($isC || $isS) && $s === 'comercial') || ($isF && ($s === 'financeiro' || $s === 'faturamento'));
                     $canRetornar = $isF && ($s === 'financeiro' || $s === 'faturamento');
                     $temAcao     = $canAprovar || $canReprovar || $canRetornar;
@@ -781,8 +781,9 @@ $cardDefs = [
                                 <?php if ($canReprovar): ?>
                                 <li>
                                     <form method="POST" action="<?= BASE_URL ?>/admin/pedido.php"
-                                          onsubmit="return confirm('Cancelar pedido <?= e($p['numero_pedido']) ?>?')">
+                                          onsubmit="return pedirMotivoCancelamento(this)">
                                         <input type="hidden" name="action" value="reprovar">
+                                        <input type="hidden" name="motivo" value="">
                                         <input type="hidden" name="id" value="<?= $p['id'] ?>">
                                         <input type="hidden" name="_from" value="list">
                                         <input type="hidden" name="_filtro" value="<?= e($filtro) ?>">
@@ -1342,4 +1343,13 @@ initImportaAEM(<?= json_encode(['p' => $mi['p'], 'modo' => $mi['modo'], 'modal' 
 </script>
 <?php endif; ?>
 
+<script>
+// Cancelar exige motivo (até 255 caracteres); o servidor também valida
+function pedirMotivoCancelamento(form) {
+    var m = prompt('Motivo do cancelamento (obrigatório):');
+    if (m === null || m.trim() === '') { if (m !== null) alert('Informe o motivo do cancelamento.'); return false; }
+    form.motivo.value = m.trim().substring(0, 255);
+    return true;
+}
+</script>
 <?php require_once LAYOUT_PATH . '/footer.php'; ?>

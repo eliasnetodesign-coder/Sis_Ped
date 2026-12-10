@@ -20,6 +20,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('danger', 'Cliente não encontrado.');
         header('Location: ' . BASE_URL . '/admin/novo-pedido.php'); exit;
     }
+    // Conferência no servidor: cliente ativo e, para o supervisor, da própria carteira
+    if (($cli['status'] ?? 'ativo') !== 'ativo') {
+        flash('danger', 'Cliente inativo: não é possível criar pedido para ele.');
+        header('Location: ' . BASE_URL . '/admin/novo-pedido.php'); exit;
+    }
+    if ($u['tipo'] === 'supervisor' && ($cli['supervisor'] ?: $cli['vendedor']) !== $u['nome']) {
+        flash('danger', 'Este cliente não pertence à sua carteira.');
+        header('Location: ' . BASE_URL . '/admin/novo-pedido.php'); exit;
+    }
 
     $tipoVenda     = (($_POST['tipo_venda'] ?? 'venda') === 'bonificacao') ? 'bonificacao' : 'venda';
     // Bonificação: sem desconto de canal/cliente e usa a tabela de preços Network
@@ -37,6 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     try {
         $lote_id = uniqid('L', true);
+        $numLote = proximoNumeroPedido(); // um número por lote (PAAMMNNNNN)
 
         // Passagem 1: coletar itens válidos e totais por linha/grupo/subgrupo
         $items_data     = [];
@@ -130,7 +140,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if ($campDesc > 0) $valor_total *= (1 - $campDesc / 100);
 
-            $num = 'PED-' . date('Y') . '-' . str_pad(rand(1000, 9999), 4, '0', STR_PAD_LEFT);
+            $num = $numLote;
             db()->prepare('INSERT INTO pedidos (numero_pedido,tipo_venda,data_pedido,cliente_id,produto_id,supervisor,codigo_barra,descricao_produto,quantidade_total,valor_total,status,observacoes,lote_id,desconto_campanha,moeda,cotacao) VALUES (?,?,?,?,?,?,?,?,?,?,"comercial",?,?,?,?,?)')
                 ->execute([$num, $tipoVenda, $data, $cliente_id, $produto_id, $cli['supervisor'] ?? $cli['vendedor'] ?? '', $prod['codigo_barra'], $prod['descricao_pt'], $qtd, $valor_total, $obs_geral, $loteFinal, $campDesc ?: null, $cli['moeda'] ?? 'BRL', $cotacaoPedido]);
             $ids_criados[] = (int)db()->lastInsertId();
@@ -184,7 +194,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Location: ' . BASE_URL . '/admin/novo-pedido.php'); exit;
 }
 
-$clientes  = db()->query('SELECT id, razao_social, codigo_cliente, desconto_cliente, desconto_canal, canal_venda_id, idioma, moeda FROM clientes WHERE status = "ativo" ORDER BY razao_social')->fetchAll();
+$sqlCli = 'SELECT id, razao_social, codigo_cliente, desconto_cliente, desconto_canal, canal_venda_id, idioma, moeda FROM clientes WHERE status = "ativo"';
+$prmCli = [];
+if ($u['tipo'] === 'supervisor') { $sqlCli .= ' AND COALESCE(supervisor, vendedor) = ?'; $prmCli[] = $u['nome']; }
+$stCli = db()->prepare($sqlCli . ' ORDER BY razao_social');
+$stCli->execute($prmCli);
+$clientes = $stCli->fetchAll();
 $campanhas = db()->query('SELECT c.*, p.descricao_pt, cv.canal FROM campanhas c LEFT JOIN produtos p ON p.id = c.produto_id LEFT JOIN canal_venda cv ON cv.id = c.canal_venda_id WHERE ' . campanhaVigenteSql('c') . ' ORDER BY c.codigo_campanha')->fetchAll();
 
 // Produtos bonificados por campanha (chips de campanhas de bonificação)

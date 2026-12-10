@@ -202,6 +202,17 @@ function recalcularDescontoPix(int $anyId): void {
     }
 }
 
+// Revalida o crédito do pedido depois de uma alteração (spec pedidos/pedido-admin-spec.md#detalhe): se passou do
+// limite, reduz ao limite e devolve a diferença ao saldo do cliente. Retorna o texto do aviso ('' se nada mudou).
+function revalidarCreditoPedido(int $anyId, string $numPed, ?string $status): string {
+    $r = ajustarCreditoPedido($anyId);
+    if (!$r) return '';
+    $fmt = fn($v) => number_format($v, 2, ',', '.');
+    $txt = 'Crédito reduzido de R$ ' . $fmt($r['antes']) . ' para R$ ' . $fmt($r['depois']) . '; R$ ' . $fmt($r['devolvido']) . ' devolvidos ao saldo do cliente.';
+    logPedido($anyId, $numPed, 'Crédito ajustado', $status, $status, $txt);
+    return ' ' . $txt;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id     = (int)($_POST['id'] ?? 0);
     $action = $_POST['action'] ?? '';
@@ -214,7 +225,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $numPed = $numRow['numero_pedido'] ?? "#{$id}";
 
     try {
-        if ($action === 'aprovar') {
+        if (!pedidoVisivelAoUsuario($id)) {
+            flash('warning', 'Ação não permitida.');
+        } elseif ($action === 'aprovar') {
             $ped = db()->prepare('SELECT status, lote_id FROM pedidos WHERE id = ?');
             $ped->execute([$id]);
             $ped = $ped->fetch();
@@ -234,7 +247,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 logPedido($id, $numPed, 'Aprovado → Faturamento', 'financeiro', 'faturamento');
                 flash('success', 'Pedido aprovado e enviado ao Faturamento.');
-            } elseif (($isFinanceiro || $isComercial) && $ped['status'] === 'faturamento') {
+            } elseif ($isFinanceiro && $ped['status'] === 'faturamento') {
                 if ($ped['lote_id']) {
                     db()->prepare('UPDATE pedidos SET status = "faturado", data_faturamento = CURDATE() WHERE lote_id = ?')->execute([$ped['lote_id']]);
                 } else {
@@ -254,8 +267,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Comercial e Supervisor cancelam na etapa Comercial; Financeiro na etapa Financeiro/Faturamento
             $podeCancelar = (($isComercial || $isSupervisor) && $statusAntes === 'comercial')
                          || ($isFinanceiro && in_array($statusAntes, ['financeiro', 'faturamento']));
+            $motivo = trim((string)($_POST['motivo'] ?? ''));
             if (!$podeCancelar) {
                 flash('warning', 'Ação não permitida para o status atual.');
+            } elseif ($motivo === '' || mb_strlen($motivo) > 255) {
+                flash('warning', 'Informe o motivo do cancelamento (até 255 caracteres).');
             } else {
                 if ($ped['lote_id']) {
                     db()->prepare('UPDATE pedidos SET status = "reprovado" WHERE lote_id = ?')->execute([$ped['lote_id']]);
@@ -264,7 +280,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $credDev = devolverCreditoPedido($id);
                 logPedido($id, $numPed, 'Cancelado', $statusAntes, 'reprovado',
-                    $credDev > 0 ? 'Crédito devolvido ao saldo: R$ ' . number_format($credDev, 2, ',', '.') : '');
+                    'Motivo: ' . $motivo . ($credDev > 0 ? ' | Crédito devolvido ao saldo: R$ ' . number_format($credDev, 2, ',', '.') : ''));
                 flash('danger', 'Pedido cancelado.' . ($credDev > 0 ? ' Crédito de R$ ' . number_format($credDev, 2, ',', '.') . ' devolvido ao saldo do cliente.' : ''));
             }
         } elseif ($action === 'retornar' && $isFinanceiro) {
@@ -280,64 +296,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } else {
                     db()->prepare('UPDATE pedidos SET status = "comercial" WHERE id = ?')->execute([$id]);
                 }
-                logPedido($id, $numPed, 'Retornado ao Comercial', 'financeiro', 'comercial');
+                logPedido($id, $numPed, 'Retornado ao Comercial', $ped['status'], 'comercial');
                 flash('warning', 'Pedido retornado ao Comercial.');
             }
-        } elseif ($action === 'editar' && $isComercial) {
-            $ped = db()->prepare('SELECT p.*, c.desconto_cliente, c.desconto_canal, c.canal_venda_id FROM pedidos p LEFT JOIN clientes c ON c.id = p.cliente_id WHERE p.id = ?');
-            $ped->execute([$id]);
-            $ped = $ped->fetch();
-            if ($ped && $ped['status'] === 'comercial') {
-                $produto_id = (int)$_POST['produto_id'];
-                $qtd        = max(1, (int)$_POST['quantidade_total']);
-                $tipo       = $_POST['tipo_venda'] === 'bonificacao' ? 'bonificacao' : 'venda';
-                $obs        = trim($_POST['observacoes'] ?? '');
-                $colPreco = colPrecoMoeda($ped['moeda'] ?? 'BRL');
-                $prod = db()->prepare("SELECT p.*, COALESCE($colPreco, p.vendas_varejo) as preco FROM produtos p LEFT JOIN tabela_precos t ON t.produto_id = p.id AND t.status = 'ativo' WHERE p.id = ?");
-                $prod->execute([$produto_id]);
-                $prod = $prod->fetch();
-                if (!$prod) throw new Exception('Produto inválido.');
-                $desconto    = ((float)($ped['desconto_cliente'] ?? 0) + (float)($ped['desconto_canal'] ?? 0)) / 100;
-                $valor_total = $qtd * (float)$prod['preco'] * (1 - $desconto);
-                // Aplica desconto de campanha
-                $camps_all = db()->query('SELECT produto_id, linha, grupo, subgrupo, quantidade, desconto FROM campanhas WHERE ' . campanhaVigenteSql())->fetchAll();
-                $campDesc  = 0;
-                foreach ($camps_all as $camp) {
-                    if ((int)$camp['quantidade'] <= 0) continue; // novo modelo (condições) — tratado pelo bloco avançado
-                    if ((int)$camp['quantidade'] > 0 && $qtd < (int)$camp['quantidade']) continue;
-                    if ($camp['produto_id'] && (int)$camp['produto_id'] !== $produto_id) continue;
-                    if (!$camp['produto_id']) {
-                        $l = trim($camp['linha']    ?? ''); $g = trim($camp['grupo']    ?? ''); $s = trim($camp['subgrupo'] ?? '');
-                        if ($l && strtolower($l) !== strtolower(trim($prod['linha']    ?? ''))) continue;
-                        if ($g && strtolower($g) !== strtolower(trim($prod['grupo']    ?? ''))) continue;
-                        if ($s && strtolower($s) !== strtolower(trim($prod['subgrupo'] ?? ''))) continue;
-                    }
-                    if ((float)$camp['desconto'] > $campDesc) $campDesc = (float)$camp['desconto'];
-                }
-                // Campanhas de desconto do novo modelo (item único, sem lote)
-                foreach (avaliarCampanhasDescontoAvancadas(ctxCampanha([[
-                    'produto_id' => $produto_id, 'qtd' => $qtd,
-                    'linha' => $prod['linha'] ?? '', 'grupo' => $prod['grupo'] ?? '', 'subgrupo' => $prod['subgrupo'] ?? '',
-                    'preco' => (float)$prod['preco'],
-                ]], (int)($ped['canal_venda_id'] ?? 0), (int)($ped['cliente_id'] ?? 0))) as $ac) {
-                    if ($ac['desconto'] > $campDesc && itemBateGruposAlvo($prod, $ac['gruposAlvo'])) $campDesc = $ac['desconto'];
-                }
-                if ($campDesc > 0) $valor_total *= (1 - $campDesc / 100);
-                if ($tipo === 'bonificacao') $valor_total = 0;
-                db()->prepare('UPDATE pedidos SET produto_id=?,descricao_produto=?,codigo_barra=?,quantidade_total=?,tipo_venda=?,observacoes=?,valor_total=?,desconto_campanha=? WHERE id=?')
-                    ->execute([$produto_id, $prod['descricao_pt'], $prod['codigo_barra'], $qtd, $tipo, $obs, $valor_total, $campDesc ?: null, $id]);
-                if ($ped['lote_id']) {
-                    recalcularDescontosCampanha($ped['lote_id'], (float)($ped['desconto_cliente'] ?? 0), (float)($ped['desconto_canal'] ?? 0));
-                } else {
-                    recalcularValorItem($id); // reaplica descontos comercial/diretoria sobre o item editado
-                }
-                recalcularDescontoPix($id);
-                $det = "Produto: {$prod['descricao_pt']} | Qtd: {$qtd} | Tipo: {$tipo} | Valor: " . number_format($valor_total, 2, ',', '.');
-                logPedido($id, $numPed, 'Item editado', $ped['status'], $ped['status'], $det);
-                flash('success', 'Item atualizado com sucesso!');
-            } else {
-                flash('warning', 'Edição não permitida para o status atual.');
-            }
+        } elseif ($action === 'editar') {
+            // "Editar item" foi removido (spec pedidos/pedido-admin-spec.md#detalhe): trocar produto = remover e adicionar
+            flash('warning', 'Ação não permitida.');
         } elseif ($action === 'adicionar' && $isComercial) {
             $ped = db()->prepare('SELECT p.*, c.desconto_cliente, c.desconto_canal FROM pedidos p LEFT JOIN clientes c ON c.id = p.cliente_id WHERE p.id = ?');
             $ped->execute([$id]);
@@ -371,7 +335,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             recalcularDescontoPix($id);
             $det = "Adicionado: {$prod['descricao_pt']} | Qtd: {$qtd} | Tipo: {$tipo}";
             logPedido($id, $numPed, 'Produto adicionado', $ped['status'], $ped['status'], $det);
-            flash('success', 'Produto adicionado ao pedido!');
+            $avisoCred = revalidarCreditoPedido($id, $numPed, $ped['status']);
+            flash($avisoCred ? 'warning' : 'success', 'Produto adicionado ao pedido!' . $avisoCred);
         } elseif ($action === 'set_qtd' && $isComercial) {
             $pacotes = max(1, (int)($_POST['qtd_total'] ?? 1));
             $ped = db()->prepare('SELECT p.*, c.desconto_cliente, c.desconto_canal, c.canal_venda_id FROM pedidos p LEFT JOIN clientes c ON c.id = p.cliente_id WHERE p.id = ?');
@@ -392,7 +357,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             recalcularDescontoPix($id);
             logPedido($id, $numPed, 'Quantidade alterada', $ped['status'], $ped['status'], "Qtd: {$novaQtd}");
-            flash('success', 'Quantidade atualizada.');
+            $avisoCred = revalidarCreditoPedido($id, $numPed, $ped['status']);
+            flash($avisoCred ? 'warning' : 'success', 'Quantidade atualizada.' . $avisoCred);
         } elseif ($action === 'set_desconto' && $isComercial) {
             $tipoDesc  = ($_POST['tipo_desc'] ?? '') === 'diretoria' ? 'diretoria' : 'comercial';
             $valorDesc = max(0, (float)str_replace(',', '.', $_POST['valor_desc'] ?? 0));
@@ -426,7 +392,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             recalcularDescontoPix($id);
             $pct = rtrim(rtrim(number_format($aplicado, 2, ',', '.'), '0'), ',');
             logPedido($id, $numPed, 'Desconto alterado', $ped['status'], $ped['status'], "{$label}: {$pct}%{$extra}");
-            flash('success', $label . ' atualizado.' . ($extra ? ' Valor ajustado ao limite da margem de negociação.' : ''));
+            $avisoCred = revalidarCreditoPedido($id, $numPed, $ped['status']);
+            flash($avisoCred ? 'warning' : 'success', $label . ' atualizado.' . ($extra ? ' Valor ajustado ao limite da margem de negociação.' : '') . $avisoCred);
         } elseif ($action === 'remover_item' && $isComercial) {
             $ped = db()->prepare('SELECT p.*, c.desconto_cliente, c.desconto_canal FROM pedidos p LEFT JOIN clientes c ON c.id = p.cliente_id WHERE p.id = ?');
             $ped->execute([$id]);
@@ -440,6 +407,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $dCli = (float)($ped['desconto_cliente'] ?? 0);
             $dCan = (float)($ped['desconto_canal']   ?? 0);
             $descProd = $ped['descricao_produto'] ?? '';
+            $credMover = (float)($ped['credito_utilizado'] ?? 0);   // crédito gravado neste item (vai para o 1º que sobrar)
+            $credDevMover = $ped['credito_devolvido'] ?? null;
             // Determina o redirecionamento ANTES de deletar (exclui o item atual)
             $firstStmt = db()->prepare('SELECT id FROM pedidos WHERE lote_id = ? AND id != ? ORDER BY id LIMIT 1');
             $firstStmt->execute([$loteParaRecalc, $id]);
@@ -452,8 +421,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ((int)$cntStmt->fetchColumn() === 1) {
                 db()->prepare('UPDATE pedidos SET lote_id = NULL WHERE lote_id = ?')->execute([$loteParaRecalc]);
             }
-            if ($redirectRemover) recalcularDescontoPix($redirectRemover);
-            flash('success', 'Item removido do pedido.');
+            $avisoCred = '';
+            if ($credMover > 0.001 && $redirectRemover) {
+                db()->prepare('UPDATE pedidos SET credito_utilizado = ?, credito_devolvido = ? WHERE id = ?')
+                    ->execute([$credMover, $credDevMover, $redirectRemover]);
+                logPedido($redirectRemover, $numPed, 'Crédito movido para outro item', $ped['status'], $ped['status'],
+                    'Item removido guardava R$ ' . number_format($credMover, 2, ',', '.') . ' de crédito');
+            }
+            if ($redirectRemover) {
+                recalcularDescontoPix($redirectRemover);
+                $avisoCred = revalidarCreditoPedido($redirectRemover, $numPed, $ped['status']);
+            }
+            flash($avisoCred ? 'warning' : 'success', 'Item removido do pedido.' . $avisoCred);
         }
     } catch (Exception $e) {
         flash('danger', 'Erro: ' . $e->getMessage());
@@ -496,7 +475,7 @@ $pedido = db()->prepare("
 $pedido->execute([$pedidoId]);
 $pedido = $pedido->fetch();
 
-if (!$pedido) {
+if (!$pedido || !pedidoVisivelAoUsuario($pedidoId)) {
     flash('warning', 'Pedido não encontrado.');
     header('Location: ' . BASE_URL . '/admin/pedidos.php'); exit;
 }
@@ -537,7 +516,7 @@ $status       = $pedido['status'];
 $canEdit      = $isComercial  && $status === 'comercial';
 $canAprovar   = (($isComercial || $isSupervisor) && $status === 'comercial')
              || ($isFinanceiro && $status === 'financeiro')
-             || (($isComercial || $isFinanceiro) && $status === 'faturamento');
+             || ($isFinanceiro && $status === 'faturamento');
 $canReprovar  = (($isComercial || $isSupervisor) && $status === 'comercial')
              || ($isFinanceiro && ($status === 'financeiro' || $status === 'faturamento'));
 $canRetornar  = $isFinanceiro && ($status === 'financeiro' || $status === 'faturamento');
@@ -1336,28 +1315,6 @@ moedaCorrente($pedido['moeda'] ?? 'BRL'); ?>
             }
 
             // Muda para modo Editar item específico
-            window.epEditarItem = function(itemId, prodId, label, qtd, tipo, obs) {
-                document.getElementById('ep_form_id').value     = itemId;
-                document.getElementById('ep_form_action').value = 'editar';
-                document.getElementById('ep_card_title').innerHTML =
-                    '<i class="bi bi-pencil-square me-2 text-warning"></i>Editando Item';
-                document.getElementById('ep_submit_btn').innerHTML =
-                    '<i class="bi bi-save me-1"></i>Salvar Alterações';
-                document.getElementById('ep_cancelar_btn').classList.remove('d-none');
-                elBusca.value = label;
-                elId.value    = prodId;
-                elQtd.value   = qtd;
-                elTipo.value  = tipo;
-                var obs_el = document.querySelector('#ep_form textarea[name="observacoes"]');
-                if (obs_el) obs_el.value = obs;
-                _prodAtual = _prods.find(function(p) { return p.id === prodId; });
-                if (_prodAtual) {
-                    elUnit.value     = fmt(_prodAtual.preco);
-                    elMultiplo.value = _prodAtual.multiplo;
-                }
-                atualizarPreview();
-                document.getElementById('ep_card').scrollIntoView({ behavior: 'smooth', block: 'start' });
-            };
         }());
         </script>
         <?php endif; ?>
@@ -1395,9 +1352,9 @@ moedaCorrente($pedido['moeda'] ?? 'BRL'); ?>
                 <?php endif; ?>
 
                 <?php if ($canReprovar): ?>
-                <form method="POST"
-                      onsubmit="return confirm('Cancelar o pedido <?= e($pedido['numero_pedido']) ?>?')">
+                <form method="POST" onsubmit="return pedirMotivoCancelamento(this)">
                     <input type="hidden" name="action" value="reprovar">
+                    <input type="hidden" name="motivo" value="">
                     <input type="hidden" name="id" value="<?= $pedido['id'] ?>">
                     <button class="btn btn-danger w-100">
                         <i class="bi bi-x-circle me-1"></i>Cancelar
@@ -1423,4 +1380,13 @@ moedaCorrente($pedido['moeda'] ?? 'BRL'); ?>
     </div>
 </div>
 
+<script>
+// Cancelar exige motivo (até 255 caracteres); o servidor também valida
+function pedirMotivoCancelamento(form) {
+    var m = prompt('Motivo do cancelamento (obrigatório):');
+    if (m === null || m.trim() === '') { if (m !== null) alert('Informe o motivo do cancelamento.'); return false; }
+    form.motivo.value = m.trim().substring(0, 255);
+    return true;
+}
+</script>
 <?php require_once LAYOUT_PATH . '/footer.php'; ?>

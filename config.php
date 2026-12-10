@@ -268,6 +268,11 @@ function db() {
                 if (!$idNet) $idNet = $pdo->query("SELECT id FROM impostos_empresas ORDER BY nome LIMIT 1")->fetchColumn();
                 if ($idNet) $pdo->prepare("UPDATE impostos_empresas SET principal = 1 WHERE id = ?")->execute([$idNet]);
             } catch (PDOException $e) {}
+            // Numeração dos pedidos (PAAMMNNNNN): sequência por mês, atômica (spec pedidos/pedido-admin-spec.md#novo)
+            try { $pdo->exec("CREATE TABLE IF NOT EXISTS pedido_numeracao (
+                ym     CHAR(4) NOT NULL PRIMARY KEY,
+                ultimo INT NOT NULL DEFAULT 0
+            )"); } catch (PDOException $e) {}
             try { $pdo->exec("CREATE TABLE IF NOT EXISTS impostos_logs (
                 id           INT AUTO_INCREMENT PRIMARY KEY,
                 empresa_id   INT NOT NULL,
@@ -3886,7 +3891,7 @@ function avaliarCampanhasDescontoAvancadas(array $ctx): array {
 function criarPedidoBonificado(int $clienteId, string $supervisor, string $dataPedido, array $bonusAcc, string $obs, array $precoById = []): array {
     if (!$bonusAcc) return [];
     $lote = uniqid('LB', true);
-    $num  = 'PED-' . date('Y') . '-' . str_pad(rand(1000, 9999), 4, '0', STR_PAD_LEFT);
+    $num  = proximoNumeroPedido();
     $moedaCli = db()->prepare('SELECT moeda FROM clientes WHERE id = ?');
     $moedaCli->execute([$clienteId]);
     $moedaCli = $moedaCli->fetchColumn() ?: 'BRL';
@@ -3948,7 +3953,7 @@ function criarPedidoImportadoAEM(int $clienteId, string $tipoVenda, array $itens
     $colPreco   = colPrecoMoeda($moeda, $tipoVenda === 'bonificacao');
 
     $lote_id       = uniqid('LA', true);
-    $numero_pedido = 'PED-' . date('Y') . '-' . str_pad((string)rand(1000, 9999), 4, '0', STR_PAD_LEFT);
+    $numero_pedido = proximoNumeroPedido();
     $data          = date('Y-m-d');
     $tagBF         = $ehBF ? ' (BF)' : '';
     $obs           = $numeroBusca ? ('Importado do sistema A&M' . $tagBF . ' — Pedido Nº ' . $numeroBusca) : ('Importado do sistema A&M' . $tagBF);
@@ -5109,6 +5114,116 @@ function custosInsumosImportarCadastro(string $tipo, array $dados, string $arqui
 }
 
 /**
+ * Devolve $valor ao saldo dos créditos do cliente, na ordem inversa do consumo (do mais recente ao mais
+ * antigo), e retorna quanto foi de fato devolvido (limitado ao que estava utilizado).
+ */
+function devolverCreditoCliente(int $clienteId, float $valor): float {
+    $pdo = db();
+    $restante = $valor; $devolvido = 0.0;
+    $iniciouTx = !$pdo->inTransaction();
+    if ($iniciouTx) $pdo->beginTransaction();
+    try {
+        $cs = $pdo->prepare('SELECT id, valor_utilizado FROM creditos WHERE cliente_id = ? AND valor_utilizado > 0 ORDER BY data DESC, id DESC FOR UPDATE');
+        $cs->execute([$clienteId]);
+        foreach ($cs->fetchAll() as $c) {
+            if ($restante <= 0.001) break;
+            $tira = min($restante, (float)$c['valor_utilizado']);
+            $pdo->prepare('UPDATE creditos SET valor_utilizado = valor_utilizado - ? WHERE id = ?')->execute([$tira, $c['id']]);
+            $restante  -= $tira;
+            $devolvido += $tira;
+        }
+        if ($iniciouTx) $pdo->commit();
+    } catch (Throwable $e) {
+        if ($iniciouTx && $pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    return $devolvido;
+}
+
+/**
+ * Limite do crédito de um pedido/lote: (valor do pedido em R$ − NF) − desconto Pix, nunca negativo.
+ * NF = Σ qtd × preço Network × (1 + IPI/100). Chamar DEPOIS de recalcularDescontoPix().
+ */
+function limiteCreditoPedido(int $anyId): float {
+    $st = db()->prepare('SELECT lote_id FROM pedidos WHERE id = ?');
+    $st->execute([$anyId]);
+    $lote = $st->fetchColumn();
+    $where = $lote ? 'p.lote_id = ?' : 'p.id = ?';
+    $q = db()->prepare("SELECT COALESCE(SUM(p.valor_total * (CASE WHEN p.moeda <> 'BRL' AND p.cotacao > 0 THEN p.cotacao ELSE 1 END)),0) AS total,
+            COALESCE(SUM(p.quantidade_total * COALESCE(t.preco_network,0) * (1 + COALESCE(n.ipi,0)/100)),0) AS nf,
+            COALESCE(SUM(COALESCE(p.desconto_pagamento,0)),0) AS pix
+        FROM pedidos p
+        LEFT JOIN produtos pr     ON pr.id = p.produto_id
+        LEFT JOIN tabela_precos t ON t.produto_id = pr.id
+        LEFT JOIN ncm n           ON n.id = pr.ncm_id
+        WHERE $where");
+    $q->execute([$lote ?: $anyId]);
+    $r = $q->fetch();
+    return round(max(0, (float)$r['total'] - (float)$r['nf'] - (float)$r['pix']), 2);
+}
+
+/**
+ * Revalida o crédito aplicado ao pedido/lote: se passou do limite (ver limiteCreditoPedido), reduz o crédito
+ * ao limite e devolve a diferença ao saldo do cliente. Retorna null se nada mudou, ou
+ * ['antes'=>, 'depois'=>, 'devolvido'=>].
+ */
+function ajustarCreditoPedido(int $anyId): ?array {
+    $pdo = db();
+    $st = $pdo->prepare('SELECT lote_id, cliente_id FROM pedidos WHERE id = ?');
+    $st->execute([$anyId]);
+    $ped = $st->fetch();
+    if (!$ped) return null;
+    if ($ped['lote_id']) {
+        $q = $pdo->prepare('SELECT id, credito_utilizado FROM pedidos WHERE lote_id = ? AND credito_utilizado > 0 AND credito_devolvido IS NULL LIMIT 1');
+        $q->execute([$ped['lote_id']]);
+    } else {
+        $q = $pdo->prepare('SELECT id, credito_utilizado FROM pedidos WHERE id = ? AND credito_utilizado > 0 AND credito_devolvido IS NULL');
+        $q->execute([$anyId]);
+    }
+    $linha = $q->fetch();
+    if (!$linha) return null;
+    $antes  = (float)$linha['credito_utilizado'];
+    $limite = limiteCreditoPedido($anyId);
+    if ($antes <= $limite + 0.001) return null;
+
+    $depois = $limite;
+    $iniciouTx = !$pdo->inTransaction();
+    if ($iniciouTx) $pdo->beginTransaction();
+    try {
+        $devolvido = devolverCreditoCliente((int)$ped['cliente_id'], $antes - $depois);
+        $pdo->prepare('UPDATE pedidos SET credito_utilizado = ? WHERE id = ?')->execute([$depois > 0.001 ? $depois : null, $linha['id']]);
+        if ($iniciouTx) $pdo->commit();
+    } catch (Throwable $e) {
+        if ($iniciouTx && $pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    return ['antes' => $antes, 'depois' => $depois, 'devolvido' => $devolvido];
+}
+
+/**
+ * Próximo número de pedido: PAAMMNNNNN (P + ano 2 dígitos + mês 2 dígitos + sequência de 5 dígitos que volta a
+ * 00001 todo mês). Atômico e sem repetição; um número por lote (spec pedidos/pedido-admin-spec.md#novo).
+ */
+function proximoNumeroPedido(): string {
+    $pdo = db();
+    $ym = date('ym');
+    $pdo->prepare('INSERT INTO pedido_numeracao (ym, ultimo) VALUES (?, LAST_INSERT_ID(1)) ON DUPLICATE KEY UPDATE ultimo = LAST_INSERT_ID(ultimo + 1)')->execute([$ym]);
+    $n = (int)$pdo->lastInsertId();
+    if ($n > 99999) throw new Exception('Limite de 99.999 pedidos no mês atingido.');
+    return 'P' . $ym . str_pad((string)$n, 5, '0', STR_PAD_LEFT);
+}
+
+/** O usuário atual pode ver/agir neste pedido? Supervisor só nos clientes da própria carteira; os demais perfis em todos. */
+function pedidoVisivelAoUsuario(int $pedidoId): bool {
+    $u = usuario();
+    if (!$u) return false;
+    if (($u['tipo'] ?? '') !== 'supervisor') return true;
+    $st = db()->prepare('SELECT 1 FROM pedidos p JOIN clientes c ON c.id = p.cliente_id WHERE p.id = ? AND COALESCE(c.supervisor, c.vendedor) = ?');
+    $st->execute([$pedidoId, $u['nome']]);
+    return (bool)$st->fetchColumn();
+}
+
+/**
  * Devolve ao saldo do cliente o crédito que um pedido cancelado/reprovado usou.
  * O consumo é FIFO (mais antigo primeiro) e não guarda quais créditos cada pedido abateu;
  * por isso a devolução desfaz o consumo na ordem inversa (crédito mais novo com uso primeiro).
@@ -5138,15 +5253,7 @@ function devolverCreditoPedido(int $pedidoId): float {
     $iniciouTx = !$pdo->inTransaction();
     if ($iniciouTx) $pdo->beginTransaction();
     try {
-        $cs = $pdo->prepare('SELECT id, valor_utilizado FROM creditos WHERE cliente_id = ? AND valor_utilizado > 0 ORDER BY data DESC, id DESC FOR UPDATE');
-        $cs->execute([$ped['cliente_id']]);
-        foreach ($cs->fetchAll() as $c) {
-            if ($restante <= 0.001) break;
-            $tira = min($restante, (float)$c['valor_utilizado']);
-            $pdo->prepare('UPDATE creditos SET valor_utilizado = valor_utilizado - ? WHERE id = ?')->execute([$tira, $c['id']]);
-            $restante  -= $tira;
-            $devolvido += $tira;
-        }
+        $devolvido = devolverCreditoCliente((int)$ped['cliente_id'], $restante);
         $pdo->prepare('UPDATE pedidos SET credito_devolvido = ? WHERE id = ?')->execute([$devolvido, $linha['id']]);
         if ($iniciouTx) $pdo->commit();
     } catch (Throwable $e) {

@@ -15,7 +15,7 @@
 > Aqui entra só o que é próprio do portal.
 > **Acesso:** usuário `cliente` (login pelo e-mail de `clientes`).
 
-**Versão:** 5 · **Última atualização:** 2026-12-08 · **Status:** 🟡 Em definição
+**Versão:** 6 · **Última atualização:** 2026-12-10 · **Status:** 🟡 Em definição
 
 ---
 
@@ -220,7 +220,7 @@
   - **Um número por lote:** todos os itens do pedido recebem o mesmo número.
   - **Sequência única do sistema:** portal, novo pedido do admin, pedidos bonificados e importados do A&M usam a mesma sequência, e dois pedidos nunca recebem o mesmo número. O pedido bonificado gerado por campanha recebe o seu próprio número.
   - **Mês da sequência:** o mês em que o pedido é criado. Na edição, o pedido mantém o número.
-  - **Estado atual (a mudar):** `PED-AAAA-NNNN`, com NNNN aleatório entre 1000 e 9999, gerado **por item**. Itens do mesmo lote recebem números diferentes, e dois pedidos podem repetir o número.
+  - **Implementado em 2026-12-10** (`proximoNumeroPedido()` em `config.php`, tabela `pedido_numeracao`): portal, novo pedido do admin, pedido bonificado e importação do A&M usam a mesma sequência; um número por lote. Números gravados antes (`PED-AAAA-NNNN`, por item, alguns repetidos) **não foram alterados**.
 - **Gravação tudo-ou-nada** *(decidido em 2026-12-08)*: itens (inclusão, alteração e exclusão na edição), saldo MA, desconto Pix, crédito (com o registro de uso) e log são gravados como **um bloco só**.
   - **Falha em qualquer passo:** nada fica gravado. O cliente volta ao Novo Pedido (ou à edição) com o carrinho intacto e a mensagem "Erro: {mensagem}". Isso evita pedido incompleto ou crédito abatido pela metade.
   - **Bonificação de campanha:** é gravada **fora** desse bloco, depois. Se ela falhar, a venda não é desfeita, porque o pedido do cliente é prioridade (ver [campanhas-spec](cadastros/campanhas-spec.md#bonificacao-fechamento)).
@@ -568,3 +568,4 @@
 | 3 | 2026-12-08 | Regra de produtos "pode ser vendido / pode ser bonificado" **adiada**: será revista junto com a separação por canais de venda, e a pendência dos produtos aceitos no pedido MA continua aberta. Foram registradas como divergência as flags de canal sem uso (todas em 0) e o uso de `vendas_varejo` como preço reserva. Conferência em produção: nenhuma das decisões da v2 está implementada ainda. |
 | 4 | 2026-12-08 | A Condição de Pagamento Fixa foi detalhada e registrada em `cadastros/canal-venda-spec.md` (v2): vazio ou qualquer forma do modal, também no novo pedido do admin, Pix fixo com 5% e só para BRL. A migração do canal Exportação passa a ser automática. |
 | 5 | 2026-12-08 | Revisão das pendências restantes com o usuário: as do Dashboard (seção em desenvolvimento) e a dos produtos aceitos no pedido MA **continuam em aberto**, para definir depois. Nova pendência encontrada no código: o card "Cancelados" conta só `reprovado` e ignora `cancelado`. |
+| 6 | 2026-12-10 | Número do pedido `PAAMMNNNNN` (um por lote, sequência mensal única) **implementado** em portal, novo pedido do admin, bonificação e importação do A&M (`proximoNumeroPedido()`); pedidos antigos mantêm o número. |

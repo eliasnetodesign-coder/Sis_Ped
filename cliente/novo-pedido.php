@@ -73,6 +73,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $lote_id = $existingLote ?: uniqid('L', true);
+        // Um número por lote (PAAMMNNNNN): na edição, o pedido mantém o número que já tem
+        $numLote = null;
+        if ($editarId > 0) {
+            $nq = db()->prepare('SELECT numero_pedido FROM pedidos WHERE id = ?');
+            $nq->execute([$editarId]);
+            $numLote = $nq->fetchColumn() ?: null;
+        }
+        if (!$numLote) $numLote = proximoNumeroPedido();
 
         // Passagem 1: coletar todos os itens válidos e calcular totais por linha/grupo/subgrupo
         $items_data     = [];
@@ -178,7 +186,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $processedIds[] = $loteMap[$produto_id];
                 $ids_criados[]  = $loteMap[$produto_id];
             } else {
-                $num = 'PED-' . date('Y') . '-' . str_pad(rand(1000, 9999), 4, '0', STR_PAD_LEFT);
+                $num = $numLote;
                 db()->prepare('INSERT INTO pedidos (numero_pedido,tipo_venda,data_pedido,cliente_id,produto_id,supervisor,codigo_barra,descricao_produto,quantidade_total,valor_total,status,observacoes,lote_id,desconto_campanha,forma_pagamento,moeda,cotacao) VALUES (?,?,?,?,?,?,?,?,?,?,"comercial",?,?,?,?,?,?)')
                     ->execute([$num,$tipoVenda,$data,$u['id'],$produto_id,$cli['supervisor']??$cli['vendedor']??'',$prod['codigo_barra'],$prod['descricao_pt'],$qtd,$valor_total,$obs_geral,$lote_id,$campDesc ?: null,$formaPagamento ?: null,$cli['moeda'] ?? 'BRL',$cotacaoPedido]);
                 $newId = (int)db()->lastInsertId();
