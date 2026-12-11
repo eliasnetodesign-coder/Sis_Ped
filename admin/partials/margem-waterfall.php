@@ -6,13 +6,19 @@
  *
  * Espera no escopo as variáveis de extract(calcularMargemPedido()) / extract(calcularMargemPedidoAEM()):
  * $impItens, $impTotalProdutos, $impDeltaDescontos, $impDeltaCredito, $impDeltaNet, $impDeltaImpostos,
- * $impDeltaMP, $impDeltaDespesas, $impTotalFinal, $impMargemPct, $creditoUsadoAdmin, $competenciaPedido.
+ * $impDeltaMP, $impDeltaDespesas, $impTotalFinal, $impMargemPct, $creditoUsadoAdmin, $competenciaPedido, $avisosMargem.
  * O CSS do acordeão (.imp-toggle / .imp-chevron) fica em cada página.
  */
 ?>
             <?php if (!$impItens): ?>
                 <div class="text-center text-muted py-5">Nenhum item para detalhar.</div>
             <?php else: $pctFmt = fn($v) => rtrim(rtrim(number_format((float)$v, 2, ',', '.'), '0'), ',') . '%'; ?>
+                <?php if (!empty($avisosMargem)): ?>
+                <div class="alert alert-warning py-2 small mb-3">
+                    <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle me-1"></i>Cadastro faltando — a margem pode estar maior do que é:</div>
+                    <ul class="mb-0 ps-3"><?php foreach ($avisosMargem as $av): ?><li><?= e($av) ?></li><?php endforeach; ?></ul>
+                </div>
+                <?php endif; ?>
                 <?php
                 $netNomeGeral   = $impItens[0]['netNome'] ?? 'Network';
                 $outraNomeGeral = $impItens[0]['blocosOutros'][0]['nome'] ?? 'Impostos';

@@ -571,10 +571,20 @@ require_once LAYOUT_PATH . '/header.php';
             <div class="modal-body">
                 <div class="d-flex flex-wrap gap-3 mb-3 small">
                     <span><strong>Cliente:</strong> <?= e($pedido['razao_social'] ?? '—') ?></span>
-                    <span><strong>UF destino:</strong> <?= e($clienteUF ?: '—') ?><?= $ufNome ? '' : ' <span class="text-danger">(sem ICMS cadastrado)</span>' ?></span>
+                    <span><strong>UF destino:</strong> <?= e($clienteUF ?: '—') ?></span>
                     <span><strong>ICMS:</strong> <?= e($icmsTipoLabel) ?></span>
-                    <span class="text-muted"><i class="bi bi-info-circle me-1"></i>Valor unitário sempre pela tabela <strong>Network</strong> original (independente dos descontos do pedido); impostos do cadastro de NCM.</span>
+                    <?php if ($estrangeira): ?>
+                    <span class="text-muted"><i class="bi bi-info-circle me-1"></i>Exportação: valor unitário = preço em <?= e($moedaPedido) ?> × cotação <?= $cotacaoMargem > 0 ? 'R$ ' . number_format($cotacaoMargem, 4, ',', '.') : '—' ?>; sem ICMS, IPI, PIS e COFINS.</span>
+                    <?php else: ?>
+                    <span class="text-muted"><i class="bi bi-info-circle me-1"></i>Valor unitário pela tabela <strong>Network</strong> (independente dos descontos do pedido); impostos do cadastro de NCM.<?= ($pedido['status'] ?? '') === 'faturado' ? ' Pedido faturado: preços e alíquotas gravados ao faturar.' : '' ?></span>
+                    <?php endif; ?>
                 </div>
+                <?php if ($avisosFiscal): ?>
+                <div class="alert alert-warning py-2 small mb-3">
+                    <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle me-1"></i>Cadastro faltando:</div>
+                    <ul class="mb-0 ps-3"><?php foreach ($avisosFiscal as $av): ?><li><?= e($av) ?></li><?php endforeach; ?></ul>
+                </div>
+                <?php endif; ?>
                 <div class="table-responsive">
                     <table class="table table-sm table-bordered align-middle mb-0" style="font-size:.8rem">
                         <thead class="table-light text-center">

@@ -299,6 +299,14 @@ function db() {
                 $snap = json_encode($pdo->query("SELECT nome, irpj, csll, iss, principal FROM impostos_empresas WHERE status = 'ativo' ORDER BY nome")->fetchAll(PDO::FETCH_ASSOC));
                 $pdo->prepare("UPDATE pedidos SET aliquotas_json = ? WHERE status = 'faturado' AND aliquotas_json IS NULL")->execute([$snap]);
             } catch (PDOException $e) {}
+            // Preços e alíquotas fiscais congelados por item ao faturar (spec pedidos/margem-fiscal-spec.md#congelado).
+            // Na criação da coluna, os itens já faturados recebem uma cópia dos valores de hoje.
+            try {
+                $pdo->exec("ALTER TABLE pedidos ADD COLUMN fiscal_json TEXT NULL DEFAULT NULL");
+                foreach ($pdo->query("SELECT MIN(id) AS id, lote_id FROM pedidos WHERE status = 'faturado' GROUP BY COALESCE(lote_id, CAST(id AS CHAR))")->fetchAll(PDO::FETCH_ASSOC) as $fr) {
+                    congelarFiscalItens((int)$fr['id'], $fr['lote_id'] ?: null);
+                }
+            } catch (Throwable $e) {}
             try { $pdo->exec("ALTER TABLE ncm ADD COLUMN pis_accademia DECIMAL(10,4) NULL DEFAULT 0 AFTER cofins"); } catch (PDOException $e) {}
             try { $pdo->exec("ALTER TABLE ncm ADD COLUMN cofins_accademia DECIMAL(10,4) NULL DEFAULT 0 AFTER pis_accademia"); } catch (PDOException $e) {}
             // Data de faturamento do pedido (usada na apuração do Bônus de Desempenho). Histórico: data do log de
@@ -4033,6 +4041,8 @@ function congelarAliquotasPedido(int $pedidoId, $loteId = null): void {
             SET p.desc_cliente_pct = COALESCE(c.desconto_cliente, 0), p.desc_canal_pct = COALESCE(c.desconto_canal, 0)
             WHERE ' . ($loteId ? 'p.lote_id = ?' : 'p.id = ?');
     db()->prepare($sql)->execute([$loteId ?: $pedidoId]);
+    // E, por item, os preços e as alíquotas fiscais (spec pedidos/margem-fiscal-spec.md#congelado)
+    congelarFiscalItens($pedidoId, $loteId);
 }
 
 /** Valida CNPJ (14 dígitos com dígitos verificadores corretos); aceita com ou sem máscara. */
@@ -4046,6 +4056,85 @@ function cnpjValido($cnpj): bool {
         if ((int)$c[$n] !== $dv) return false;
     }
     return true;
+}
+
+/** Campos fiscais de cada item congelados ao faturar (pedidos.fiscal_json). */
+const FISCAL_ITEM_CAMPOS = ['preco_padrao', 'preco_moeda', 'preco_network', 'icms', 'ipi', 'pis', 'cofins', 'pis_accademia', 'cofins_accademia'];
+
+/**
+ * Linha de ncm_estados e tipo do ICMS para a UF/regime do cliente: [chave ou null, é local?].
+ * SP com Lucro Real/Presumido usa a linha 'SP-LR'.
+ */
+function icmsChaveUF(string $uf, string $regime): array {
+    $uf = strtoupper(trim($uf));
+    $chave = isset(ncmUfNomes()[$uf]) ? $uf : null;
+    if ($uf === 'SP' && in_array($regime, ['Lucro Real', 'Lucro Presumido'], true)) $chave = 'SP-LR';
+    return [$chave, $uf !== '' && $uf === EMPRESA_UF];
+}
+
+/**
+ * Dados de produto, preços e alíquotas fiscais (NCM + ICMS da UF) de hoje, por produto_id.
+ * 'preco_moeda' = preço na moeda do pedido (0 se não houver); 'icms' = null quando não há linha para a UF.
+ */
+function fiscalProdutosAoVivo(array $prodIds, string $moeda, ?string $ufChave, bool $ehLocal): array {
+    $prodIds = array_values(array_unique(array_filter(array_map('intval', $prodIds))));
+    if (!$prodIds) return [];
+    $colPreco = colPrecoMoeda($moeda);
+    $ph = implode(',', array_fill(0, count($prodIds), '?'));
+    $pq = db()->prepare("SELECT pr.id, pr.codigo_produto, pr.ncm_id, pr.linha, pr.grupo, pr.subgrupo,
+                                COALESCE($colPreco, pr.vendas_varejo) AS preco_unit,
+                                COALESCE($colPreco, 0)           AS preco_moeda,
+                                COALESCE(t.preco_padrao, 0)      AS preco_padrao,
+                                COALESCE(t.preco_network, 0)     AS preco_network,
+                                n.ipi, n.pis, n.cofins, n.pis_accademia, n.cofins_accademia, n.ncm AS ncm_codigo
+                         FROM produtos pr
+                         LEFT JOIN tabela_precos t ON t.produto_id = pr.id
+                         LEFT JOIN ncm n           ON n.id = pr.ncm_id
+                         WHERE pr.id IN ($ph)");
+    $pq->execute($prodIds);
+    $out = [];
+    foreach ($pq->fetchAll() as $pr) {
+        if (!isset($out[(int)$pr['id']])) { $pr['icms'] = null; $out[(int)$pr['id']] = $pr; }
+    }
+    if ($ufChave) {
+        $ncmIds = array_values(array_unique(array_filter(array_column($out, 'ncm_id'))));
+        if ($ncmIds) {
+            $ph = implode(',', array_fill(0, count($ncmIds), '?'));
+            $iq = db()->prepare("SELECT ncm_id, icms_local, icms_interestadual FROM ncm_estados WHERE estado = ? AND ncm_id IN ($ph)");
+            $iq->execute(array_merge([$ufChave], $ncmIds));
+            $icms = [];
+            foreach ($iq->fetchAll() as $ir) $icms[$ir['ncm_id']] = (float)($ehLocal ? $ir['icms_local'] : $ir['icms_interestadual']);
+            foreach ($out as &$o) { if ($o['ncm_id'] && isset($icms[$o['ncm_id']])) $o['icms'] = $icms[$o['ncm_id']]; }
+            unset($o);
+        }
+    }
+    return $out;
+}
+
+/**
+ * Congela em cada item do pedido (ou do lote) os preços e as alíquotas fiscais de hoje (pedidos.fiscal_json).
+ * Chamada ao FATURAR (via congelarAliquotasPedido) e no backfill da migração.
+ */
+function congelarFiscalItens(int $pedidoId, $loteId = null): void {
+    $q = db()->prepare('SELECT p.id, p.produto_id, p.moeda, c.estado, c.regime_tributario
+                        FROM pedidos p LEFT JOIN clientes c ON c.id = p.cliente_id
+                        WHERE ' . ($loteId ? 'p.lote_id = ?' : 'p.id = ?'));
+    $q->execute([$loteId ?: $pedidoId]);
+    $rows = $q->fetchAll();
+    if (!$rows) return;
+    $moeda = strtoupper((string)($rows[0]['moeda'] ?? 'BRL')) ?: 'BRL';
+    [$ufChave, $ehLocal] = icmsChaveUF((string)($rows[0]['estado'] ?? ''), (string)($rows[0]['regime_tributario'] ?? ''));
+    $info = fiscalProdutosAoVivo(array_column($rows, 'produto_id'), $moeda, $ufChave, $ehLocal);
+    $up = db()->prepare('UPDATE pedidos SET fiscal_json = ? WHERE id = ?');
+    foreach ($rows as $r) {
+        $pr = $info[(int)$r['produto_id']] ?? [];
+        $snap = [];
+        foreach (FISCAL_ITEM_CAMPOS as $k) {
+            $v = $pr[$k] ?? null;
+            $snap[$k] = ($k === 'icms' && $v === null) ? null : (float)($v ?? 0);
+        }
+        $up->execute([json_encode($snap), $r['id']]);
+    }
 }
 
 /**
@@ -4123,37 +4212,60 @@ function calcularMargemPedido(int $pedidoId): array {
  * @param float $descontoPixAdmin  desconto de pagamento à vista/Pix (R$); > 0 aciona o Desconto Financeiro
  */
 function calcularMargemItens(array $pedido, array $itensPedido, float $creditoUsadoAdmin = 0.0, float $descontoPixAdmin = 0.0): array {
-    $colPreco = colPrecoMoeda($pedido['moeda'] ?? 'BRL');
     $valorTotalGeral = array_sum(array_column($itensPedido, 'valor_total'));
     $margemNegociacao = (float)($pedido['margem_negociacao'] ?? 0);
 
-    // Produto / tabela de preços / NCM de cada item — uma consulta só, por produto_id.
-    $prodInfo = [];
-    $prodIds = array_values(array_unique(array_filter(array_map('intval', array_column($itensPedido, 'produto_id')))));
-    if ($prodIds) {
-        $ph = implode(',', array_fill(0, count($prodIds), '?'));
-        $pq = db()->prepare("SELECT pr.id, pr.codigo_produto, pr.ncm_id, pr.linha, pr.grupo, pr.subgrupo,
-                                    COALESCE($colPreco, pr.vendas_varejo) AS preco_unit,
-                                    COALESCE(t.preco_padrao, 0) AS preco_padrao,
-                                    COALESCE(t.preco_network, 0) AS preco_network,
-                                    n.ipi, n.pis, n.cofins, n.pis_accademia, n.cofins_accademia, n.ncm AS ncm_codigo
-                             FROM produtos pr
-                             LEFT JOIN tabela_precos t ON t.produto_id = pr.id
-                             LEFT JOIN ncm n           ON n.id = pr.ncm_id
-                             WHERE pr.id IN ($ph)");
-        $pq->execute($prodIds);
-        foreach ($pq->fetchAll() as $pr) {
-            if (!isset($prodInfo[(int)$pr['id']])) $prodInfo[(int)$pr['id']] = $pr;
-        }
+    // Moeda estrangeira (exportação): valor por produto = preço na moeda do pedido × cotação do pedido (sem ela, a do dia),
+    // e sem impostos do NCM (spec pedidos/margem-fiscal-spec.md#exportacao).
+    $moedaPedido  = strtoupper((string)($pedido['moeda'] ?? 'BRL')) ?: 'BRL';
+    $estrangeira  = $moedaPedido !== 'BRL';
+    $cotacaoMargem = 0.0;
+    if ($estrangeira) {
+        $cx = cotacaoExibicaoPedido($moedaPedido, $pedido['cotacao'] ?? 0);
+        $cotacaoMargem = $cx ? (float)$cx['taxa'] : 0.0;
     }
+
+    // UF / regime do cliente → linha de ncm_estados e ICMS local x interestadual
+    $UF_NOME       = ncmUfNomes(); // sigla => nome; ncm_estados.estado guarda a sigla
+    $clienteUF     = strtoupper(trim($pedido['cliente_uf'] ?? ''));
+    $clienteRegime = $pedido['cliente_regime'] ?? '';
+    [$ufNome, $ehLocal] = icmsChaveUF($clienteUF, $clienteRegime);
+    $icmsTipoLabel = $estrangeira ? 'Exportação (sem ICMS)'
+        : ($clienteUF === '' ? '—' : ($ehLocal ? 'Local (' . $clienteUF . ')' : 'Interestadual (' . EMPRESA_UF . '→' . $clienteUF . ')'));
+
+    // Produto / tabela de preços / NCM / ICMS de cada item, ao vivo — uma consulta só, por produto_id.
+    $prodIds  = array_values(array_unique(array_filter(array_map('intval', array_column($itensPedido, 'produto_id')))));
+    $prodInfo = fiscalProdutosAoVivo($prodIds, $moedaPedido, $ufNome, $ehLocal);
+    // Pedido faturado: preços e alíquotas fiscais congelados no item ao faturar (pedidos.fiscal_json).
+    $faturadoFiscal = ($pedido['status'] ?? '') === 'faturado';
+
     $fiscalRaw = []; $itensCamp = []; $impRaw = [];
+    $avisoIcms = []; $avisoNetwork = []; $avisoPrecoMoeda = [];
     foreach ($itensPedido as $it) {
         $pr = $prodInfo[(int)($it['produto_id'] ?? 0)] ?? [];
+        $fx = $pr; // valores fiscais efetivos do item
+        if ($faturadoFiscal && !empty($it['fiscal_json'])) {
+            $snapIt = json_decode($it['fiscal_json'], true);
+            if (is_array($snapIt)) {
+                foreach (FISCAL_ITEM_CAMPOS as $k) if (array_key_exists($k, $snapIt)) $fx[$k] = $snapIt[$k];
+            }
+        }
+        $codProd = $pr['codigo_produto'] ?? ($it['descricao_produto'] ?? '?');
+        if ($estrangeira) {
+            if ((float)($fx['preco_moeda'] ?? 0) <= 0) $avisoPrecoMoeda[] = $codProd;
+            $vp = (float)($fx['preco_moeda'] ?? 0) * $cotacaoMargem;
+            $fx['preco_padrao'] = $vp; $fx['preco_network'] = $vp;
+            foreach (['icms', 'ipi', 'pis', 'cofins', 'pis_accademia', 'cofins_accademia'] as $k) $fx[$k] = 0;
+        } else {
+            if ($clienteUF !== '' && ($fx['icms'] ?? null) === null) $avisoIcms[] = $pr['ncm_codigo'] ?? ('sem NCM: ' . $codProd);
+            if ((float)($fx['preco_network'] ?? 0) <= 0) $avisoNetwork[] = $codProd;
+        }
         $fiscalRaw[] = [
             'descricao_produto' => $it['descricao_produto'] ?? null, 'quantidade_total' => $it['quantidade_total'] ?? 0,
             'codigo_produto' => $pr['codigo_produto'] ?? null, 'ncm_id' => $pr['ncm_id'] ?? null,
-            'preco_unit' => $pr['preco_network'] ?? 0,
-            'ipi' => $pr['ipi'] ?? null, 'pis' => $pr['pis'] ?? null, 'cofins' => $pr['cofins'] ?? null,
+            'preco_unit' => $fx['preco_network'] ?? 0,
+            'icms' => $fx['icms'] ?? null,
+            'ipi' => $fx['ipi'] ?? null, 'pis' => $fx['pis'] ?? null, 'cofins' => $fx['cofins'] ?? null,
             'ncm_codigo' => $pr['ncm_codigo'] ?? null,
         ];
         // Itens com categoria e preço (para checar gatilho das campanhas).
@@ -4172,37 +4284,16 @@ function calcularMargemItens(array $pedido, array $itensPedido, float $creditoUs
             'desconto_comercial' => $it['desconto_comercial'] ?? null, 'desconto_diretoria' => $it['desconto_diretoria'] ?? null,
             'desconto_campanha' => $it['desconto_campanha'] ?? null,
             // 'preco_tabela_aem' (pedidos lidos do A&M): o "Preço Tabela" do próprio pedido substitui o preço padrão do SisPed.
-            'preco_padrao' => isset($it['preco_tabela_aem']) ? (float)$it['preco_tabela_aem'] : ($pr['preco_padrao'] ?? 0),
-            'preco_network' => $pr['preco_network'] ?? 0,
-            'ipi' => $pr['ipi'] ?? null, 'pis' => $pr['pis'] ?? null, 'cofins' => $pr['cofins'] ?? null,
-            'pis_accademia' => $pr['pis_accademia'] ?? null, 'cofins_accademia' => $pr['cofins_accademia'] ?? null,
+            'preco_padrao' => isset($it['preco_tabela_aem']) ? (float)$it['preco_tabela_aem'] : ($fx['preco_padrao'] ?? 0),
+            'preco_network' => $fx['preco_network'] ?? 0,
+            'icms' => (float)($fx['icms'] ?? 0),
+            'ipi' => $fx['ipi'] ?? null, 'pis' => $fx['pis'] ?? null, 'cofins' => $fx['cofins'] ?? null,
+            'pis_accademia' => $fx['pis_accademia'] ?? null, 'cofins_accademia' => $fx['cofins_accademia'] ?? null,
         ];
     }
 
     // ===== Detalhamento fiscal (preço Network + impostos do NCM) =====
-    $UF_NOME       = ncmUfNomes(); // sigla => nome; ncm_estados.estado guarda a sigla
-    $clienteUF     = strtoupper(trim($pedido['cliente_uf'] ?? ''));
-    $clienteRegime = $pedido['cliente_regime'] ?? '';
-    $ufNome        = isset($UF_NOME[$clienteUF]) ? $clienteUF : null; // chave em ncm_estados.estado
-    // SP com regime Lucro Real/Presumido usa a alíquota de ICMS específica (linha 'SP-LR').
-    if ($clienteUF === 'SP' && in_array($clienteRegime, ['Lucro Real', 'Lucro Presumido'], true)) {
-        $ufNome = 'SP-LR';
-    }
-    $ehLocal    = ($clienteUF !== '' && $clienteUF === EMPRESA_UF);
-    $icmsTipoLabel = $clienteUF === '' ? '—' : ($ehLocal ? 'Local (' . $clienteUF . ')' : 'Interestadual (' . EMPRESA_UF . '→' . $clienteUF . ')');
-
-    // ICMS (por ncm) para o estado do cliente
-    $icmsByNcm = [];
-    if ($ufNome) {
-        $ncmIds = array_values(array_filter(array_unique(array_column($fiscalRaw, 'ncm_id'))));
-        if ($ncmIds) {
-            $ph = implode(',', array_fill(0, count($ncmIds), '?'));
-            $iq = db()->prepare("SELECT ncm_id, icms_local, icms_interestadual FROM ncm_estados WHERE estado = ? AND ncm_id IN ($ph)");
-            $iq->execute(array_merge([$ufNome], $ncmIds));
-            foreach ($iq->fetchAll() as $ir) $icmsByNcm[$ir['ncm_id']] = $ir;
-        }
-    }
-
+    $icmsByNcm = []; // mantido por compatibilidade (o ICMS agora vem resolvido em cada item)
     $fiscalItens = [];
     $fiscalTot   = ['item'=>0,'icms'=>0,'ipi'=>0,'pis'=>0,'cofins'=>0];
     foreach ($fiscalRaw as $r) {
@@ -4212,8 +4303,7 @@ function calcularMargemItens(array $pedido, array $itensPedido, float $creditoUs
         $ipiA  = (float)($r['ipi'] ?? 0);
         $pisA  = (float)($r['pis'] ?? 0);
         $cofA  = (float)($r['cofins'] ?? 0);
-        $icmsRow = $icmsByNcm[$r['ncm_id']] ?? null;
-        $icmsA = $icmsRow ? (float)($ehLocal ? $icmsRow['icms_local'] : $icmsRow['icms_interestadual']) : 0;
+        $icmsA = (float)($r['icms'] ?? 0);
         $vIcms = $total * $icmsA / 100;
         $vIpi  = $total * $ipiA  / 100;
         $vPis  = $total * $pisA  / 100;
@@ -4264,7 +4354,9 @@ function calcularMargemItens(array $pedido, array $itensPedido, float $creditoUs
     // Custo Fixo (%): cadastrado no módulo "Custos dos Produtos" pela competência (mês/ano) da criação do pedido.
     $cfStmt = db()->prepare('SELECT percentual FROM custos_fixos WHERE competencia = ?');
     $cfStmt->execute([$competenciaPedido]);
-    $custoFixoPct = (float)($cfStmt->fetchColumn() ?: 0);
+    $cfVal = $cfStmt->fetchColumn();
+    $custoFixoAchado = $cfVal !== false && $cfVal !== null;
+    $custoFixoPct = (float)($cfVal ?: 0);
 
     // Empresa principal ("Network": recebe os impostos do NCM do produto + seus próprios IRPJ/CSLL/ISS);
     // as demais empresas cadastradas entram em blocos subsequentes, só com seus próprios impostos.
@@ -4325,8 +4417,7 @@ function calcularMargemItens(array $pedido, array $itensPedido, float $creditoUs
         // Bloco da empresa Network: ICMS (por NCM + UF do cliente) + impostos do NCM do produto + impostos próprios da empresa.
         // Canal "Network / Accademia": percentuais sobre o "Preço Network" da tabela de preços (independente dos descontos do pedido).
         // Canal só "Network" (sem desdobramento para outras empresas): percentuais sobre o Resultado após Crédito.
-        $icmsRow = $icmsByNcm[$r['ncm_id']] ?? null;
-        $icmsPct = $icmsRow ? (float)($ehLocal ? $icmsRow['icms_local'] : $icmsRow['icms_interestadual']) : 0;
+        $icmsPct = (float)$r['icms'];
         $netTaxes  = [];
         $ipiNetPct = (float)($r['ipi'] ?? 0);
         // Canal só "Network": base não é mais direto o Resultado após Crédito, e sim esse valor
@@ -4339,7 +4430,7 @@ function calcularMargemItens(array $pedido, array $itensPedido, float $creditoUs
         // aplicado sobre a base do canal "Network / Accademia", que continua sendo o Preço Network).
         $pisCofinsBase = $netBase - $icmsNetVal;
         if ($empNet) {
-            $netTaxes[] = ['label' => 'ICMS ' . ($clienteUF ?: '—') . ' ' . ($ehLocal ? 'Local' : 'Interestadual'), 'pct' => $icmsPct, 'val' => $icmsNetVal];
+            $netTaxes[] = ['label' => $estrangeira ? 'ICMS (exportação)' : 'ICMS ' . ($clienteUF ?: '—') . ' ' . ($ehLocal ? 'Local' : 'Interestadual'), 'pct' => $icmsPct, 'val' => $icmsNetVal];
             $netTaxes[] = ['label' => 'IPI',    'pct' => $ipiNetPct,                   'val' => $ipiNetVal];
             $netTaxes[] = ['label' => 'PIS',    'pct' => (float)($r['pis'] ?? 0),      'val' => $pisCofinsBase * (float)($r['pis'] ?? 0) / 100];
             $netTaxes[] = ['label' => 'COFINS', 'pct' => (float)($r['cofins'] ?? 0),   'val' => $pisCofinsBase * (float)($r['cofins'] ?? 0) / 100];
@@ -4387,9 +4478,9 @@ function calcularMargemItens(array $pedido, array $itensPedido, float $creditoUs
         // Custos Fixos (%) = percentual cadastrado no módulo "Custos dos Produtos" aplicado sobre a baseCF.
         $vCF = $baseCF * $custoFixoPct / 100;
 
-        // Desconto Financeiro: só para canal "Network / Accademia" com pedido à vista (Pix, desconto de 5%).
+        // Desconto Financeiro: todo pedido à vista (Pix, desconto de 5%), de qualquer canal.
         // Percentual sobre o Resultado após Crédito.
-        $descFinanceiroPct = ($temAccademia && $descontoPixAdmin > 0) ? 5.0 : 0.0;
+        $descFinanceiroPct = $descontoPixAdmin > 0 ? 5.0 : 0.0;
         $vDescFinanceiro    = $resAposCredito * $descFinanceiroPct / 100;
         $resultadoIni       = $resAposMP - $vCF - $vDescFinanceiro;
 
@@ -4439,7 +4530,23 @@ function calcularMargemItens(array $pedido, array $itensPedido, float $creditoUs
     $impDeltaCampanha   = -array_sum(array_map(fn($it) => $it['vCampanha'] * $it['qtd'], $impItens));
     $impDeltaFinanceiro = -array_sum(array_map(fn($it) => $it['vDescFinanceiro'] * $it['qtd'], $impItens));
 
+    // Avisos de cadastro faltando (spec pedidos/margem-fiscal-spec.md#avisos): o cálculo segue com 0.
+    $avisosFiscal = [];
+    if ($estrangeira) {
+        if ($cotacaoMargem <= 0) $avisosFiscal[] = 'Sem cotação de ' . $moedaPedido . ' (nem no pedido, nem a do dia): valores convertidos ficam zerados.';
+        if ($avisoPrecoMoeda) $avisosFiscal[] = 'Sem preço em ' . $moedaPedido . ' na tabela: ' . implode(', ', array_unique($avisoPrecoMoeda)) . '.';
+    } else {
+        if ($clienteUF === '') $avisosFiscal[] = 'Cliente sem UF no cadastro: ICMS considerado 0.';
+        if ($avisoIcms) $avisosFiscal[] = 'Sem ICMS cadastrado para ' . ($ufNome ?: $clienteUF) . ' no NCM ' . implode(', ', array_unique($avisoIcms)) . ': ICMS considerado 0.';
+        if ($avisoNetwork) $avisosFiscal[] = 'Sem preço Network na tabela: ' . implode(', ', array_unique($avisoNetwork)) . '.';
+    }
+    $avisosMargem = $avisosFiscal;
+    if (!$custoFixoAchado) $avisosMargem[] = 'Sem Custos Fixos cadastrado para ' . date('m/Y', strtotime($competenciaPedido)) . ': considerado 0%.';
+    $semMP = count(array_filter($impItens, fn($it) => !$it['custoMPAchado']));
+    if ($semMP) $avisosMargem[] = 'Sem Custo MP para ' . date('m/Y', strtotime($competenciaPedido)) . ' em ' . $semMP . ' ' . ($semMP === 1 ? 'item' : 'itens') . ': considerado 0.';
+
     return compact(
+        'avisosFiscal', 'avisosMargem', 'estrangeira', 'cotacaoMargem', 'moedaPedido', 'custoFixoAchado',
         'clienteUF', 'clienteRegime', 'ufNome', 'ehLocal', 'icmsTipoLabel', 'UF_NOME',
         'fiscalRaw', 'icmsByNcm', 'fiscalItens', 'fiscalTot',
         'descCliente', 'descCanal', 'pedidoCanalId', 'ehBonifPedido', 'itensCamp', 'ctxCamp', 'campanhasAtingidas',

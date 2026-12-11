@@ -60,7 +60,7 @@
 - **Cards por status:** Total Geral, Ag. Comercial, Ag. Financeiro, Ag. Faturamento, Faturado e Cancelados, cada um com quantidade e valor **em R$** (USD/EUR convertidos pela cotação gravada no pedido; bonificação fora da conversão) e a divisão Venda/Bonificação. Clicar no card filtra a lista; o card ativo ganha borda colorida.
 - **Filtros combinados:** status (cards), período (data inicial/final; padrão: mês corrente) e cliente (nome, código ou CNPJ).
 - **Colunas:** Nº, Código, Cliente, Supervisor, Data, Tipo (Venda/Bonificação), Valor (na moeda do pedido, com a conversão ≈ R$ quando não for BRL), Status, Observações e Ações.
-- **Colunas extras (`financeiro` e TI):** Crédito Aplicado, Detalhamento Fiscal (Total NF), **Accademia** (Valor − NF; negativo em vermelho; "—" para bonificação e canal Exportação), % Desconto e Valor Desconto (Pix).
+- **Colunas extras (`financeiro` e TI):** Crédito Aplicado, Detalhamento Fiscal (Total NF), **Accademia** (Valor − NF; negativo em vermelho; só para canal do tipo "Network / Accademia", "—" nos demais e na bonificação — ver `margem-fiscal-spec.md#lista`), % Desconto e Valor Desconto (Pix).
 - **Botão "Importa Pedido"** (só `comercial`/TI): importa pedido do A&M; fora do escopo desta spec.
 - **Impacto em Legados:** não aplicável.
 

@@ -391,25 +391,52 @@ $pedidos->execute($params);
 $pedidos = $pedidos->fetchAll();
 
 // Colunas extras do perfil Financeiro: crédito aplicado, detalhamento fiscal (NF) e "Accademia"
+// (spec pedidos/margem-fiscal-spec.md#lista). Total NF = Σ qtd × preço Network × (1 + IPI); faturado usa os valores
+// congelados ao faturar; moeda estrangeira usa preço na moeda × cotação, sem IPI.
 $fiscalMap = [];
+$canalTipo = [];
 if ($isFinanceiro && $pedidos) {
+    foreach (db()->query('SELECT id, network_tipo FROM canal_venda')->fetchAll() as $cv) $canalTipo[(int)$cv['id']] = (string)$cv['network_tipo'];
     $loteKeys = array_column($pedidos, 'lote_key');
     $ph = implode(',', array_fill(0, count($loteKeys), '?'));
     $fm = db()->prepare("
-        SELECT COALESCE(p.lote_id, CAST(p.id AS CHAR)) AS lote_key,
-               SUM(COALESCE(p.credito_utilizado, 0)) AS credito,
-               SUM(COALESCE(p.desconto_pagamento, 0)) AS desc_pgto,
-               SUM(p.quantidade_total * COALESCE(t.preco_network, 0)
-                   * (1 + COALESCE(n.ipi, 0) / 100)) AS nf_total
+        SELECT COALESCE(p.lote_id, CAST(p.id AS CHAR)) AS lote_key, p.quantidade_total, p.status, p.moeda, p.cotacao,
+               p.fiscal_json, COALESCE(p.credito_utilizado, 0) AS credito, COALESCE(p.desconto_pagamento, 0) AS desc_pgto,
+               COALESCE(t.preco_network, 0) AS preco_network, COALESCE(t.preco_dolar, 0) AS preco_dolar,
+               COALESCE(t.preco_euro, 0) AS preco_euro, COALESCE(n.ipi, 0) AS ipi
         FROM pedidos p
         LEFT JOIN produtos pr     ON pr.id = p.produto_id
         LEFT JOIN tabela_precos t ON t.produto_id = pr.id
         LEFT JOIN ncm n           ON n.id = pr.ncm_id
         WHERE COALESCE(p.lote_id, CAST(p.id AS CHAR)) COLLATE utf8mb4_unicode_ci IN ($ph)
-        GROUP BY COALESCE(p.lote_id, CAST(p.id AS CHAR)) COLLATE utf8mb4_unicode_ci
     ");
     $fm->execute($loteKeys);
-    foreach ($fm->fetchAll() as $r) $fiscalMap[$r['lote_key']] = $r;
+    foreach ($fm->fetchAll() as $r) {
+        $k = $r['lote_key'];
+        if (!isset($fiscalMap[$k])) $fiscalMap[$k] = ['credito' => 0.0, 'desc_pgto' => 0.0, 'nf_total' => 0.0];
+        $fiscalMap[$k]['credito']   += (float)$r['credito'];
+        $fiscalMap[$k]['desc_pgto'] += (float)$r['desc_pgto'];
+        $moedaIt = strtoupper((string)($r['moeda'] ?? 'BRL')) ?: 'BRL';
+        $pNet = (float)$r['preco_network'];
+        $pMoe = (float)($moedaIt === 'EUR' ? $r['preco_euro'] : $r['preco_dolar']);
+        $ipi  = (float)$r['ipi'];
+        if ($r['status'] === 'faturado' && !empty($r['fiscal_json'])) {
+            $snap = json_decode($r['fiscal_json'], true);
+            if (is_array($snap)) {
+                $pNet = (float)($snap['preco_network'] ?? $pNet);
+                $pMoe = (float)($snap['preco_moeda'] ?? $pMoe);
+                $ipi  = (float)($snap['ipi'] ?? $ipi);
+            }
+        }
+        if ($moedaIt !== 'BRL') {
+            $cx = cotacaoExibicaoPedido($moedaIt, $r['cotacao'] ?? 0);
+            $unit = $pMoe * ($cx ? (float)$cx['taxa'] : 0);
+            $ipi = 0;
+        } else {
+            $unit = $pNet;
+        }
+        $fiscalMap[$k]['nf_total'] += (int)$r['quantidade_total'] * $unit * (1 + $ipi / 100);
+    }
 }
 
 // Totais por status respeitando o filtro de período
@@ -711,8 +738,8 @@ $cardDefs = [
                     ?>
                     <td class="text-end"><?= $credito > 0 ? moedaBR($credito) : '<span class="text-muted">—</span>' ?></td>
                     <td class="text-end"><?= moedaBR($nfTotal) ?></td>
-                    <?php // Canal de Exportação e bonificação não têm cálculo de Accademia
-                    if ($p['tipo_venda'] === 'bonificacao' || canalEhExportacao((int)($p['canal_venda_id'] ?? 0))): ?>
+                    <?php // Só canal do tipo "Network / Accademia" tem cálculo de Accademia; bonificação também não tem
+                    if ($p['tipo_venda'] === 'bonificacao' || stripos($canalTipo[(int)($p['canal_venda_id'] ?? 0)] ?? '', 'accademia') === false): ?>
                     <td class="text-end text-muted">—</td>
                     <?php else: ?>
                     <td class="text-end fw-semibold <?= $accademia < 0 ? 'text-danger' : 'text-success' ?>"><?= moedaBR($accademia) ?></td>
