@@ -318,7 +318,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 try {
                     $bonus = gerarBonificacaoCampanha($u['id'], $canalVendaId, $cli['supervisor'] ?? $cli['vendedor'] ?? '', $data, $itensVenda, $logNumPed);
                     if ($bonus) {
-                        $_SESSION['bonus_aviso'] = array_map(fn($b) => $b['quantidade'] . 'x ' . $b['descricao'], $bonus);
+                        $_SESSION['bonus_aviso'] = array_map(fn($b) => $b['quantidade'] . 'x ' . nomeProdutoCliente($b['produto_id'] ?? 0, $b['descricao']), $bonus);
                     }
                     // Bonificação selecionável: cliente escolhe os bônus antes do PDF
                     $selec = detectarBonificacaoSelecionavel($itensVenda, $canalVendaId, (int)$u['id']);
@@ -420,9 +420,9 @@ $campanhas  = array_filter($campanhas, fn($c) => campanhaValeParaCliente($c, $cl
 $bonifByCode = [];     // com "Nx" (modo fixo)
 $bonifNomesByCode = []; // só nomes (modo selecionável)
 $bonifRawByCode = [];   // [{qtd, nome}] (modo fixo) — para multiplicar pelo mult no aviso
-foreach (db()->query('SELECT cb.codigo_campanha, cb.quantidade, p.descricao_pt, p.codigo_produto
+foreach (db()->query('SELECT cb.codigo_campanha, cb.quantidade, cb.produto_id, p.descricao_pt, p.codigo_produto
     FROM campanha_bonificacao cb JOIN produtos p ON p.id = cb.produto_id ORDER BY cb.id')->fetchAll() as $b) {
-    $nome = $b['descricao_pt'] ?: $b['codigo_produto'];
+    $nome = nomeProdutoCliente($b['produto_id'], $b['descricao_pt'] ?: $b['codigo_produto']);
     $bonifByCode[$b['codigo_campanha']][]      = (int)$b['quantidade'] . 'x ' . $nome;
     $bonifNomesByCode[$b['codigo_campanha']][] = $nome;
     $bonifRawByCode[$b['codigo_campanha']][]   = ['qtd' => (int)$b['quantidade'], 'nome' => $nome];
@@ -462,7 +462,7 @@ foreach ($alvoRows as $al) $alvoByCode[$al['codigo_campanha']][] = alvoFiltro($a
 // Nome legível de produtos referenciados em condições/alvos
 $prodNomeById = [];
 foreach (db()->query('SELECT id, codigo_produto, descricao_pt FROM produtos')->fetchAll() as $p) {
-    $prodNomeById[(int)$p['id']] = $p['descricao_pt'] ?: $p['codigo_produto'];
+    $prodNomeById[(int)$p['id']] = nomeProdutoCliente($p['id'], $p['descricao_pt'] ?: $p['codigo_produto']);
 }
 
 // Agrupa campanhas por código (uma campanha pode ter vários alvos: produtos/linha/grupo/subgrupo)
@@ -488,7 +488,7 @@ foreach ($campanhas as $c) {
             'alvos'              => [],
         ];
     }
-    $alvo = $c['descricao_pt']
+    $alvo = ($c['descricao_pt'] ? nomeProdutoCliente($c['produto_id'], $c['descricao_pt']) : null)
         ?? ($c['linha']    ? t('Linha')    . ' ' . trim($c['linha'])    : null)
         ?? ($c['grupo']    ? t('Grupo')    . ' ' . trim($c['grupo'])    : null)
         ?? ($c['subgrupo'] ? t('Subgrupo') . ' ' . trim($c['subgrupo']) : t('Todos os produtos'));
@@ -551,7 +551,7 @@ foreach ($campGroup as $code => $c) {
         'tipo'       => $ehBonif ? 'bonificacao' : 'desconto',
         'modo'       => $ehBonif ? ($ehSelec ? 'selecionavel' : 'fixo') : '',
         'gatilho'    => $c['gatilho'] ?? '',
-        'pct'        => rtrim(rtrim(number_format((float)$c['desconto'], 2, ',', '.'), '0'), ','),
+        'pct'        => pctCli((float)$c['desconto']),
         'faixas'     => $c['faixas'] !== null,
         'limiteTipo' => ($c['bonif_limite_tipo'] ?? 'quantidade') === 'valor' ? 'valor' : 'quantidade',
         'limiteBase' => (float)($c['bonif_limite_valor'] ?? 0),
@@ -785,7 +785,7 @@ require_once LAYOUT_PATH . '/header.php';
         foreach ($campGroup as $c):
             $ehBonif = $c['tipo'] === 'bonificacao';
             $ehSelec = $ehBonif && ($c['bonif_modo'] ?? 'fixo') === 'selecionavel';
-            $pct = rtrim(rtrim(number_format((float)$c['desconto'], 2, ',', '.'), '0'), ',');
+            $pct = pctCli((float)$c['desconto']);
             $limiteTxt = ($c['bonif_limite_tipo'] ?? '') === 'valor'
                 ? moedaBR((float)$c['bonif_limite_valor'])
                 : ((int)$c['bonif_limite_valor'] . ' ' . t('un.'));
@@ -886,13 +886,15 @@ require_once LAYOUT_PATH . '/header.php';
                     $multiplo = $multiplo > 0 ? $multiplo : 1;
                     $preco    = (float)$p['preco'];
                     $precoExib = $desconto_pct > 0 ? $preco * (1 - $desconto_pct/100) : $preco;
+                    $dc = trim($p['desc_cliente_' . $idiomaCliente] ?? ''); // nome no idioma do cliente (spec pedidos/i18n-spec.md#produto)
                 ?>
                 <tr class="produto-row"
                     data-pid="<?= $pid ?>"
                     data-preco="<?= e($precoExib) ?>"
                     data-net="<?= e((float)($p['preco_net'] ?? 0)) ?>"
                     data-ipi="<?= e((float)($p['ipi_ncm'] ?? 0)) ?>"
-                    data-nome="<?= e($p['descricao_pt']) ?>"
+                    data-nome="<?= e($dc ?: $p['descricao_pt']) ?>"
+                    data-nome-pt="<?= e($p['descricao_pt']) ?>"
                     data-codigo="<?= e($p['codigo_produto']) ?>"
                     data-barra="<?= e($p['codigo_barra'] ?? '') ?>"
                     data-linha="<?= e($p['linha'] ?? '') ?>"
@@ -902,14 +904,13 @@ require_once LAYOUT_PATH . '/header.php';
                     data-tab="<?= $tid ?>">
                     <td class="text-muted small"><?= e($p['codigo_produto']) ?></td>
                     <td class="text-muted small"><?= e($p['codigo_barra'] ?: '—') ?></td>
-                    <?php $dc = trim($p['desc_cliente_' . $idiomaCliente] ?? ''); ?>
                     <td class="fw-semibold"><?= e($dc ?: $p['descricao_pt']) ?></td>
-                    <td class="text-end text-muted small preco-unit-col" data-preco-fmt="<?= $precoExib > 0 ? e($simboloCli . ' ' . number_format($precoExib, 2, ',', '.')) : '—' ?>">
-                        <?= $precoExib > 0 ? e($simboloCli) . ' ' . number_format($precoExib, 2, ',', '.') : '—' ?>
+                    <td class="text-end text-muted small preco-unit-col" data-preco-fmt="<?= $precoExib > 0 ? e($simboloCli . ' ' . numCli($precoExib, 2)) : '—' ?>">
+                        <?= $precoExib > 0 ? e($simboloCli) . ' ' . numCli($precoExib, 2) : '—' ?>
                     </td>
                     <td class="text-center">
                         <?php if ($multiplo > 1): ?>
-                        <span class="badge bg-light text-dark border"><?= number_format($multiplo, 0) ?></span>
+                        <span class="badge bg-light text-dark border"><?= numCli($multiplo, 0) ?></span>
                         <?php else: ?>
                         <span class="text-muted small">—</span>
                         <?php endif; ?>
@@ -1148,6 +1149,7 @@ var _maSaldo           = <?= $modoMA ? number_format($maSaldo, 2, '.', '') : 'In
 var _modoMA            = <?= $modoMA ? 'true' : 'false' ?>;
 var _ehExportacao      = <?= $ehExportacao ? 'true' : 'false' ?>;
 var _creditoDisponivel = <?= number_format($creditoDisponivel, 2, '.', '') ?>;
+var _LOC = <?= json_encode(localeNumero()) ?>; // formato de números conforme o idioma (spec pedidos/i18n-spec.md#formatacao)
 
 // Traduções para os textos gerados em JavaScript (idioma do cliente)
 var T = {
@@ -1296,7 +1298,7 @@ var _campInfo = <?= json_encode($campInfoJs, JSON_UNESCAPED_UNICODE) ?>;
 
 var _simbolo = <?= json_encode(simboloMoeda($cli_data['moeda'] ?? 'BRL')) ?>;
 function fmtBRL(v) {
-    return _simbolo + ' ' + v.toFixed(2).replace('.', ',');
+    return _simbolo + ' ' + v.toLocaleString(_LOC, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 // Item (it.pid/linha/grupo/subgrupo) satisfaz TODOS os campos definidos do filtro composto (E)
@@ -1513,7 +1515,7 @@ function precoCampanhaHTML(origFmt, finalFmt, desc) {
 // é o mínimo total das condições; data-tipo='valor' (legado) é a alternativa por valor total.
 var _campFaixaAtual = {}; // código -> {faixa, pct} (maior faixa atingida, p/ o pop-up)
 function _campFmtMeta(v, porValor) { return porValor ? fmtBRL(Math.round(v * 100) / 100) : (Math.round(v) + ' ' + T.un); }
-function _campFmtPct(v) { return String(Math.round(v * 100) / 100).replace('.', ','); }
+function _campFmtPct(v) { return (Math.round(v * 100) / 100).toLocaleString(_LOC, { maximumFractionDigits: 2 }); }
 // Recolher/mostrar o quadro de campanhas (preferência guardada neste navegador)
 function campBoxAlternar(forcar) {
     var box = document.getElementById('campBox');
@@ -1727,7 +1729,7 @@ function atualizar() {
             return '<div class="d-flex justify-content-between align-items-start py-2 border-bottom">'
                 + '<div style="max-width:65%"><div class="fw-semibold small lh-sm">' + i.nome + campBadge + '</div>'
                 + '<div class="text-muted" style="font-size:.78rem">' + qtdDesc
-                + ' × ' + _simbolo + ' ' + i.preco.toFixed(2).replace('.', ',') + '</div></div>'
+                + ' × ' + fmtBRL(i.preco) + '</div></div>'
                 + '<div class="fw-bold text-primary small">' + fmtBRL(i.sub) + '</div></div>';
         }).join('');
     }
@@ -1886,6 +1888,7 @@ document.getElementById('filtroProduto').addEventListener('input', function() {
     var firstMatchTab = null;
     document.querySelectorAll('.produto-row').forEach(function(row) {
         var match = row.dataset.nome.toLowerCase().indexOf(q) !== -1
+                 || (row.dataset.nomePt && row.dataset.nomePt.toLowerCase().indexOf(q) !== -1)
                  || (row.dataset.codigo && row.dataset.codigo.toLowerCase().indexOf(q) !== -1)
                  || (row.dataset.barra  && row.dataset.barra.toLowerCase().indexOf(q) !== -1);
         row.style.display = match ? '' : 'none';
@@ -1967,7 +1970,7 @@ function campanhasAtingidas() {
 
 // Formata um valor monetário do bônus (sempre em R$/Network, como na tela de bonificação)
 function _fmtBonusBRL(v) {
-    return 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return 'R$ ' + v.toLocaleString(_LOC, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 // Monta as linhas (benefício + quanto poderá utilizar) de uma campanha atingida
 function _beneficioCampanha(c) {

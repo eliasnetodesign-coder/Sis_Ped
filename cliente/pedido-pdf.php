@@ -99,7 +99,7 @@ ksort($porLinha);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= et('Confirmação de Pedido') ?> — <?= date('d/m/Y', strtotime($data_pedido)) ?></title>
+    <title><?= et('Confirmação de Pedido') ?> — <?= dataBR($data_pedido) ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
     <style>
@@ -266,7 +266,7 @@ ksort($porLinha);
         </div>
         <div class="doc-num">
             <div style="font-size:.8rem;opacity:.8"><?= et('Data do Pedido') ?></div>
-            <span><?= date('d/m/Y', strtotime($data_pedido)) ?></span>
+            <span><?= dataBR($data_pedido) ?></span>
             <?php if ($supervisor): ?>
             <div style="font-size:.8rem;opacity:.8;margin-top:8px"><?= et('Supervisor') ?></div>
             <span style="font-size:.95rem"><?= e($supervisor) ?></span>
@@ -323,7 +323,7 @@ ksort($porLinha);
                 $descPct   = (float)($item['desconto_campanha'] ?? 0);
             ?>
             <tr>
-                <td><?= e($item['descricao_produto']) ?></td>
+                <td><?= e(nomeProdutoCliente($item['produto_id'] ?? 0, $item['descricao_produto'])) ?></td>
                 <td style="color:#666"><?= e($item['codigo_produto'] ?? '—') ?></td>
                 <td style="color:#666"><?= e($item['codigo_barra'] ?: '—') ?></td>
                 <td class="text-center"><?= $qtd ?></td>
@@ -331,7 +331,7 @@ ksort($porLinha);
                 <td class="text-center">
                     <?php if ($descPct > 0): ?>
                     <span style="background:#198754;color:#fff;border-radius:12px;padding:2px 8px;font-size:11px;font-weight:600">
-                        -<?= number_format($descPct, 2, ',', '.') ?>%
+                        -<?= numCli($descPct, 2) ?>%
                     </span>
                     <?php else: ?>
                     <span style="color:#aaa">—</span>
@@ -394,7 +394,7 @@ ksort($porLinha);
 
     <div class="pdf-footer">
         <span>Itallian Hairtech &mdash; <?= et('Sistema de Pedidos') ?></span>
-        <span><?= et('Gerado em') ?> <?= date('d/m/Y H:i') ?></span>
+        <span><?= et('Gerado em') ?> <?= dataHoraBR() ?></span>
     </div>
 
 </div><!-- /pdf-wrapper -->

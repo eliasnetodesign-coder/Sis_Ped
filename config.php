@@ -3280,13 +3280,59 @@ function moedaCorrente($set = null) {
     return $cur;
 }
 
-function moedaBR($v, $moeda = null) {
-    return simboloMoeda($moeda ?? moedaCorrente()) . ' ' . number_format((float)$v, 2, ',', '.');
+/**
+ * Número formatado conforme o idioma (spec pedidos/i18n-spec.md#formatacao): cliente EN → 1,234.56;
+ * PT, ES e todo o admin → 1.234,56 (idiomaAtual() é 'pt' para quem não é cliente).
+ */
+function numCli($v, int $dec = 2): string {
+    return idiomaAtual() === 'en' ? number_format((float)$v, $dec, '.', ',') : number_format((float)$v, $dec, ',', '.');
 }
 
+/** Percentual com até 2 casas, sem zeros à direita (5 → "5", 2,5 → "2,5" / "2.5"), conforme o idioma. */
+function pctCli($v): string {
+    $sep = idiomaAtual() === 'en' ? '.' : ',';
+    return rtrim(rtrim(numCli($v, 2), '0'), $sep);
+}
+
+/** Locale para formatação em JavaScript (toLocaleString). */
+function localeNumero(): string {
+    return idiomaAtual() === 'en' ? 'en-US' : 'pt-BR';
+}
+
+function moedaBR($v, $moeda = null) {
+    return simboloMoeda($moeda ?? moedaCorrente()) . ' ' . numCli($v, 2);
+}
+
+/** Data conforme o idioma: dd/mm/aaaa; cliente EN → "11 Dec 2026" (sem ambiguidade entre dia e mês). */
 function dataBR($d) {
     if (!$d) return '-';
-    return date('d/m/Y', strtotime($d));
+    return date(idiomaAtual() === 'en' ? 'd M Y' : 'd/m/Y', strtotime($d));
+}
+
+/** Data e hora conforme o idioma: dd/mm/aaaa HH:MM; cliente EN → "11 Dec 2026 14:30". */
+function dataHoraBR($d = null) {
+    $ts = $d === null ? time() : strtotime($d);
+    if (!$ts) return '-';
+    return date(idiomaAtual() === 'en' ? 'd M Y H:i' : 'd/m/Y H:i', $ts);
+}
+
+/**
+ * Nome do produto para o CLIENTE logado: desc_cliente_{idioma} do cadastro quando preenchido; senão o nome
+ * recebido (gravado no pedido / descricao_pt). Para usuários internos devolve o nome recebido, sem mudança.
+ * Spec pedidos/i18n-spec.md#produto.
+ */
+function nomeProdutoCliente($produtoId, $nome): string {
+    static $mapa = null;
+    $u = usuario();
+    if (!$u || ($u['tipo'] ?? '') !== 'cliente') return (string)$nome;
+    if ($mapa === null) {
+        $col = 'desc_cliente_' . idiomaAtual(); // pt|en|es (valores fixos)
+        $mapa = [];
+        foreach (db()->query("SELECT id, $col AS n FROM produtos WHERE $col IS NOT NULL AND TRIM($col) <> ''")->fetchAll() as $r) {
+            $mapa[(int)$r['id']] = trim($r['n']);
+        }
+    }
+    return $mapa[(int)$produtoId] ?? (string)$nome;
 }
 
 function statusBadge($s) {
@@ -3807,12 +3853,12 @@ function rotuloFiltro(array $f, array $prodNome = []): string {
 function campanhasAtingidasResumo(array $ctxCamp): array {
     $prodNome = [];
     foreach (db()->query('SELECT id, codigo_produto, descricao_pt FROM produtos')->fetchAll() as $p) {
-        $prodNome[(int)$p['id']] = $p['descricao_pt'] ?: $p['codigo_produto'];
+        $prodNome[(int)$p['id']] = nomeProdutoCliente($p['id'], $p['descricao_pt'] ?: $p['codigo_produto']);
     }
     $bonifMap = [];
-    foreach (db()->query("SELECT cb.codigo_campanha, cb.quantidade, p.descricao_pt, p.codigo_produto
+    foreach (db()->query("SELECT cb.codigo_campanha, cb.quantidade, cb.produto_id, p.descricao_pt, p.codigo_produto
         FROM campanha_bonificacao cb JOIN produtos p ON p.id = cb.produto_id ORDER BY cb.id")->fetchAll() as $b) {
-        $bonifMap[$b['codigo_campanha']][] = (int)$b['quantidade'] . 'x ' . ($b['descricao_pt'] ?: $b['codigo_produto']);
+        $bonifMap[$b['codigo_campanha']][] = (int)$b['quantidade'] . 'x ' . nomeProdutoCliente($b['produto_id'], $b['descricao_pt'] ?: $b['codigo_produto']);
     }
 
     $itens = $ctxCamp['itens'] ?? [];
@@ -4851,7 +4897,7 @@ function _bonifProdRow(array $p): array {
     return [
         'id'        => (int)$p['id'],
         'codigo'    => $p['codigo_produto'],
-        'descricao' => $p['descricao_pt'],
+        'descricao' => nomeProdutoCliente($p['id'], $p['descricao_pt']),
         'preco'     => (float)$p['preco'],
         'multiplo'  => max(1.0, (float)($p['multiplo'] ?? 1)),
     ];
@@ -4983,7 +5029,7 @@ function bonusExportacaoSelecionavel(float $valorBase, string $moeda = 'BRL'): a
         $produtos[] = [
             'id'        => (int)$p['id'],
             'codigo'    => $p['codigo_produto'],
-            'descricao' => $p['descricao_pt'],
+            'descricao' => nomeProdutoCliente($p['id'], $p['descricao_pt']),
             'preco'     => $preco,
             'multiplo'  => max(1.0, (float)($p['multiplo'] ?? 1)),
         ];

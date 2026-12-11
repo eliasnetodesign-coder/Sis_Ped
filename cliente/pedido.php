@@ -220,7 +220,7 @@ moedaCorrente($pedido['moeda'] ?? 'BRL');
                 <div class="d-flex flex-wrap gap-2">
                     <?php foreach ($campanhasAtingidas as $ca):
                         $ehB = $ca['tipo'] === 'bonificacao';
-                        $pct = rtrim(rtrim(number_format($ca['desconto'], 2, ',', '.'), '0'), ',');
+                        $pct = pctCli($ca['desconto']);
                     ?>
                     <div class="border rounded-3 px-3 py-2" style="background:#f8fffe">
                         <div class="d-flex align-items-center gap-2">
@@ -271,13 +271,13 @@ moedaCorrente($pedido['moeda'] ?? 'BRL');
                             $precoUnit = $qtd > 0 ? (float)$item['valor_total'] / $qtd : 0;
                         ?>
                         <tr>
-                            <td class="ps-3 fw-semibold"><?= e($item['descricao_produto'] ?? '—') ?></td>
+                            <td class="ps-3 fw-semibold"><?= e(nomeProdutoCliente($item['produto_id'] ?? 0, $item['descricao_produto'] ?? '—')) ?></td>
                             <td><code><?= e($item['codigo_produto'] ?? $item['codigo_barra'] ?? '—') ?></code></td>
                             <td class="text-center"><?= $qtd ?></td>
                             <td class="text-end"><?= $precoUnit > 0 ? moedaBR($precoUnit) : '—' ?></td>
                             <td class="text-center">
                                 <?php if ($descPct > 0): ?>
-                                <span class="badge bg-success">-<?= number_format($descPct, 2, ',', '.') ?>%</span>
+                                <span class="badge bg-success">-<?= numCli($descPct, 2) ?>%</span>
                                 <?php else: ?>
                                 <span class="text-muted">—</span>
                                 <?php endif; ?>
@@ -350,7 +350,7 @@ moedaCorrente($pedido['moeda'] ?? 'BRL');
             <div class="card-footer bg-white border-top-0">
                 <small class="text-muted">
                     <strong><?= et('Criado em:') ?></strong><br>
-                    <?= $pedido['created_at'] ? date('d/m/Y H:i', strtotime($pedido['created_at'])) : dataBR($pedido['data_pedido']) ?>
+                    <?= $pedido['created_at'] ? dataHoraBR($pedido['created_at']) : dataBR($pedido['data_pedido']) ?>
                 </small>
             </div>
         </div>

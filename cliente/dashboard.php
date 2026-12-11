@@ -224,7 +224,7 @@ document.addEventListener('DOMContentLoaded', function () {
             <?php if ($recentes): foreach ($recentes as $r): ?>
                 <tr>
                     <td><strong><?= e($r['numero_pedido']) ?></strong></td>
-                    <td><?= e($r['descricao_produto'] ?: ($r['descricao_pt'] ?? '-')) ?></td>
+                    <td><?= e(nomeProdutoCliente($r['produto_id'] ?? 0, $r['descricao_produto'] ?: ($r['descricao_pt'] ?? '-'))) ?></td>
                     <td><?= dataBR($r['data_pedido']) ?></td>
                     <td><?= e($r['quantidade_total']) ?></td>
                     <td><?= moedaBR($r['valor_total']) ?></td>

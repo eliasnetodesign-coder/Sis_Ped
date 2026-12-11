@@ -71,7 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             $criados = criarPedidoBonificado((int)$ctx['cliente_id'], (string)$ctx['supervisor'], (string)$ctx['data'], $bonusAcc, $obs, $precoSelById);
             if ($criados) {
-                $_SESSION['bonus_aviso'] = array_map(fn($b) => $b['quantidade'] . 'x ' . $b['descricao'], $criados);
+                $_SESSION['bonus_aviso'] = array_map(fn($b) => $b['quantidade'] . 'x ' . nomeProdutoCliente($b['produto_id'] ?? 0, $b['descricao']), $criados);
             }
         } catch (Exception $e) { /* não impede o fluxo */ }
     }
@@ -89,9 +89,9 @@ require_once LAYOUT_PATH . '/header.php';
 </div>
 
 <?php if ($expInfo):
-    $pctTxt   = rtrim(rtrim(number_format((float)$expInfo['pct'], 2, ',', '.'), '0'), ',');
+    $pctTxt   = pctCli((float)$expInfo['pct']);
     $expSim   = simboloMoeda($expInfo['moeda'] ?? 'BRL');
-    $fmtMoeda = fn($v) => $expSim . ' ' . number_format((float)$v, 2, ',', '.');
+    $fmtMoeda = fn($v) => $expSim . ' ' . numCli((float)$v, 2);
 ?>
 <!-- Pop-up do cálculo do bônus de Exportação -->
 <div class="modal fade" id="modalExpBonus" tabindex="-1" data-bs-backdrop="static" aria-hidden="true">
@@ -134,7 +134,7 @@ require_once LAYOUT_PATH . '/header.php';
         $porValor  = $cp['limite_tipo'] === 'valor';
         $cpMoeda   = $cp['moeda'] ?? 'BRL';
         $cpSim     = simboloMoeda($cpMoeda);
-        $limiteTxt = $porValor ? ($cpSim . ' ' . number_format((float)$cp['limite'], 2, ',', '.')) : ((int)$cp['limite'] . ' ' . t('un.'));
+        $limiteTxt = $porValor ? ($cpSim . ' ' . numCli((float)$cp['limite'], 2)) : ((int)$cp['limite'] . ' ' . t('un.'));
     ?>
     <div class="card shadow-sm border-0 mb-3 camp-card"
          data-codigo="<?= e($cp['codigo']) ?>" data-tipo="<?= e($cp['limite_tipo']) ?>" data-limite="<?= e($cp['limite']) ?>" data-simbolo="<?= e($cpSim) ?>">
@@ -161,10 +161,10 @@ require_once LAYOUT_PATH . '/header.php';
                         <tr>
                             <td class="fw-semibold"><?= e($p['codigo']) ?></td>
                             <td><?= e($p['descricao']) ?></td>
-                            <td class="text-end"><?= e($cpSim) ?> <?= number_format((float)$p['preco'], 2, ',', '.') ?></td>
+                            <td class="text-end"><?= e($cpSim) ?> <?= numCli((float)$p['preco'], 2) ?></td>
                             <td class="text-center">
                                 <?php if ($pMult > 1): ?>
-                                <span class="badge bg-light text-dark border"><?= number_format($pMult, 0) ?></span>
+                                <span class="badge bg-light text-dark border"><?= numCli($pMult, 0) ?></span>
                                 <?php else: ?><span class="text-muted small">—</span><?php endif; ?>
                             </td>
                             <td class="text-center">
@@ -200,7 +200,7 @@ require_once LAYOUT_PATH . '/header.php';
 var BONIF_UN = <?= json_encode(t('un.')) ?>;
 function bonifFmt(v, porValor, simbolo) {
     if (!porValor) return String(v) + ' ' + BONIF_UN;
-    return (simbolo || 'R$') + ' ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return (simbolo || 'R$') + ' ' + v.toLocaleString(<?= json_encode(localeNumero()) ?>, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 function bonifRecalc() {
     var ok = true;
