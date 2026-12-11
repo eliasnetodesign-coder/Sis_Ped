@@ -24,12 +24,13 @@
                     <div class="mb-3">
                         <label class="form-label fw-semibold"><?= et('Nova Senha') ?> <span class="text-danger">*</span></label>
                         <input type="password" name="nova_senha" id="ts_nova" class="form-control form-control-lg"
-                               placeholder="••••••" autocomplete="new-password" minlength="4" required>
+                               placeholder="••••••" autocomplete="new-password" minlength="6" required>
+                        <div class="form-text"><?= et('A senha deve ter no mínimo 6 caracteres, com pelo menos 1 letra, 1 número e 1 caractere especial.') ?></div>
                     </div>
                     <div class="mb-1">
                         <label class="form-label fw-semibold"><?= et('Confirmar Senha') ?> <span class="text-danger">*</span></label>
                         <input type="password" name="confirmar_senha" id="ts_conf" class="form-control form-control-lg"
-                               placeholder="••••••" autocomplete="new-password" minlength="4" required>
+                               placeholder="••••••" autocomplete="new-password" minlength="6" required>
                     </div>
                     <div id="ts_erro" class="text-danger small mt-2" style="display:none"></div>
                 </div>
@@ -51,9 +52,8 @@ document.addEventListener('DOMContentLoaded', function () {
         var conf = document.getElementById('ts_conf').value;
         var erro = document.getElementById('ts_erro');
         erro.style.display = 'none';
-        if (nova.length < 4)      { e.preventDefault(); erro.textContent = <?= json_encode(t('A senha deve ter pelo menos 4 caracteres.')) ?>; erro.style.display = ''; return; }
+        if (nova.length < 6 || !/[A-Za-z]/.test(nova) || !/[0-9]/.test(nova) || !/[^A-Za-z0-9]/.test(nova)) { e.preventDefault(); erro.textContent = <?= json_encode(t('A senha deve ter no mínimo 6 caracteres, com pelo menos 1 letra, 1 número e 1 caractere especial.')) ?>; erro.style.display = ''; return; }
         if (nova !== conf)        { e.preventDefault(); erro.textContent = <?= json_encode(t('As senhas não conferem.')) ?>; erro.style.display = ''; return; }
-        if (nova === '123')       { e.preventDefault(); erro.textContent = <?= json_encode(t('Escolha uma senha diferente da senha padrão.')) ?>; erro.style.display = ''; return; }
     });
 });
 </script>

@@ -13,8 +13,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if (!$nova)             throw new Exception(t('Informe a nova senha.'));
         if ($nova !== $conf)    throw new Exception(t('As senhas não conferem.'));
-        if (strlen($nova) < 4)  throw new Exception(t('A senha deve ter pelo menos 4 caracteres.'));
-        if ($nova === '123')    throw new Exception(t('Escolha uma senha diferente da senha padrão.'));
+        if ($erroSenha = senhaRegraErro($nova)) throw new Exception($erroSenha);
 
         $tabela = ($u['tipo'] === 'cliente') ? 'clientes' : 'usuarios';
         db()->prepare("UPDATE $tabela SET senha=?, senha_temporaria=0 WHERE id=?")

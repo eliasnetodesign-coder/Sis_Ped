@@ -22,7 +22,7 @@ Sistema web de gestão de pedidos **B2B** para a indústria de cosméticos **Ita
 
 - **Multimoeda** — pedidos e preços em BRL, USD ou EUR conforme a moeda do cliente; agregações convertem para BRL. Ver [Idioma e Formatação](pedidos/i18n-spec.md#moeda).
 - **Internacionalização (i18n)** — a área do cliente é traduzida para PT/EN/ES conforme `clientes.idioma`.
-- **2FA por WhatsApp** — usuários internos do tipo "Externo" exigem verificação por código fora do IP autorizado. Ver [Autenticação e Acesso](02-autenticacao-e-acesso.md).
+- **2FA por WhatsApp** — usuários internos do tipo "Externo" exigem verificação por código fora do IP autorizado. Ver [Autenticação e Acesso](geral/autenticacao-spec.md#2fa).
 - **Tema claro/escuro** — o portal admin alterna tema (persistido em `localStorage`, chave `sisped-theme`).
 
 ## Estrutura de diretórios

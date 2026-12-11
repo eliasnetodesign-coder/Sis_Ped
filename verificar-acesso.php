@@ -61,7 +61,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($codigo && password_verify($codigo, $pendente['codigo_hash'])) {
-        // Sucesso: efetiva o login
+        // Sucesso: efetiva o login, com sessão nova (autenticacao-spec#sessao)
+        session_regenerate_id(true);
         $_SESSION['usuario'] = $pendente['usuario'];
         unset($_SESSION['login_2fa']);
         header('Location: ' . BASE_URL . '/admin/dashboard.php');

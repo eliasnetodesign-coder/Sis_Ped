@@ -19,6 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $cliente = $stmt->fetch();
 
         if ($cliente && senhaConfere('clientes', $cliente, $senha)) {
+            session_regenerate_id(true); // sessão nova ao entrar (autenticacao-spec#sessao)
             $_SESSION['usuario'] = [
                 'id'    => $cliente['id'],
                 'nome'  => $cliente['razao_social'],
@@ -90,6 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 exit;
             }
 
+            session_regenerate_id(true); // sessão nova ao entrar (autenticacao-spec#sessao)
             $_SESSION['usuario'] = $sessionUser;
             header('Location: ' . BASE_URL . '/admin/dashboard.php');
             exit;

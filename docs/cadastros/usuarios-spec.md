@@ -2,10 +2,10 @@
 
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
-> Relacionado: `../02-autenticacao-e-acesso.md`, `clientes-spec.md`, `concessao-creditos-spec.md`.
+> Relacionado: `../geral/autenticacao-spec.md`, `clientes-spec.md`, `concessao-creditos-spec.md`.
 > **Escopo:** a tela `admin/cadastros/usuarios.php` — cadastro dos usuários **internos** (quem entra no portal admin):
 > campos, perfil de acesso, senha, tipo de usuário (Interno/Externo, que liga o 2FA por WhatsApp), status e exclusão.
-> O fluxo de login, a troca de senha e o 2FA em si estão em `../02-autenticacao-e-acesso.md`.
+> O fluxo de login, a troca de senha e o 2FA em si estão em `../geral/autenticacao-spec.md`.
 > **Origem:** esta spec foi escrita a partir do código em produção (2026-12-09) e **substitui** o antigo `usuarios.md`,
 > que afirmava que os perfis fora dos quatro principais "entram como acesso admin genérico" — o código não permite
 > (ver [Perfis de Acesso](#perfis)).
@@ -48,7 +48,7 @@
 > O Tipo de Acesso (`usuarios.tipo_acesso`) define o que o usuário vê e faz; só **quatro** dos onze valores conseguem entrar no portal admin.
 
 - **Valores** (ENUM, gravados em minúsculo e sem acento; rótulo acentuado na tela): `comercial`, `financeiro`, `supervisor`, `tecnologia da informacao`, `recursos humanos`, `marketing`, `diretoria`, `centro tecnico`, `contabilidade`, `recepcao`, `expedicao`. Padrão ao criar: `comercial`.
-- **Os quatro com acesso:** `comercial`, `financeiro`, `supervisor` e `tecnologia da informacao` (este com acesso total) — descrição de poderes em `../02-autenticacao-e-acesso.md#perfis-de-usuário`.
+- **Os quatro com acesso:** `comercial`, `financeiro`, `supervisor` e `tecnologia da informacao` (este com acesso total) — descrição de poderes em `../geral/autenticacao-spec.md#perfis`.
 - **Os outros sete não entram:** `requireAdmin()` e as demais travas só aceitam os quatro; quem tem `recursos humanos`, `marketing`, `diretoria`, `centro tecnico`, `contabilidade`, `recepcao` ou `expedicao` loga e é devolvido ao login (não há "acesso admin genérico", ao contrário do que diziam os docs antigos). Os sete valores existem no banco para uso futuro.
 - **Os sete saem da lista de escolha** *(decidido em 2026-12-09; implementado)*: o seletor de Tipo de Acesso passa a oferecer só os quatro perfis que funcionam; os sete valores **continuam no ENUM do banco** (nenhum dado se perde) para quando houver um papel definido para eles. Um usuário que já tenha um dos sete mantém o valor visível ao ser editado até que o perfil seja trocado. *(Motivo: evita cadastrar quem nunca consegue entrar.)*
 - **Supervisor tem papel extra:** usuários `supervisor` **ativos** formam a lista de supervisores do cadastro de Clientes (`clientes.supervisor` guarda o **nome**). Detalhe em `clientes-spec.md`.
@@ -65,7 +65,7 @@
 
 - **Gravação:** ao criar ou ao informar nova senha na edição, `senhaHash()` (bcrypt, custo 10). Senha em branco na edição não altera nada.
 - **Migração no login** (`senhaConfere()`): se a senha guardada ainda está em texto puro (ou com custo antigo), o login correto a regrava como hash. **Hoje 3 dos 4 usuários ainda estão em texto puro** (nunca logaram desde a migração).
-- **Senha definida pelo administrador** *(decidido em 2026-12-09; implementado)*: ao criar um usuário ou informar nova senha na edição, (1) exige **no mínimo 8 caracteres** (recusa com mensagem clara e nada é gravado); (2) o campo passa a ser **oculto** (`type="password"`, com botão de mostrar/ocultar); (3) a conta é marcada com **`senha_temporaria = 1`**, obrigando o usuário a trocar a senha no próximo login (a tela de troca já existe — ver `../02-autenticacao-e-acesso.md`). Senha em branco na edição continua significando "manter" e **não** liga a troca obrigatória. *(Motivo: o administrador conhece a senha que definiu; ela deve valer só até o primeiro acesso, e senhas curtas como "123" não devem ser aceitas.)*
+- **Senha definida pelo administrador** *(decidido em 2026-12-09; implementado)*: ao criar um usuário ou informar nova senha na edição, (1) exige **no mínimo 8 caracteres** (recusa com mensagem clara e nada é gravado); (2) o campo passa a ser **oculto** (`type="password"`, com botão de mostrar/ocultar); (3) a conta é marcada com **`senha_temporaria = 1`**, obrigando o usuário a trocar a senha no próximo login (a tela de troca já existe — ver `../geral/autenticacao-spec.md`). Senha em branco na edição continua significando "manter" e **não** liga a troca obrigatória. *(Motivo: o administrador conhece a senha que definiu; ela deve valer só até o primeiro acesso, e senhas curtas como "123" não devem ser aceitas.)*
 - **Impacto em Legados:** não aplicável.
 
 ---
@@ -76,7 +76,7 @@
 > Usuário do tipo **Externo** que entra de fora do IP liberado precisa confirmar um código enviado por WhatsApp; o tipo é escolhido num seletor Interno/Externo.
 
 - **Valores:** `Interno` (padrão) ou `Externo`; valores antigos ou vazios foram normalizados para `Interno` pela migração.
-- **Efeito do Externo:** no login, se o IP for diferente de `IP_LIBERADO`, o sistema envia um código de 6 dígitos ao **celular** do usuário (10 minutos, 5 tentativas); sem celular cadastrado, o acesso é **bloqueado** com aviso. Fluxo completo em `../02-autenticacao-e-acesso.md#verificação-de-acesso--2fa-por-whatsapp-verificar-acessophp`.
+- **Efeito do Externo:** no login, se o IP for diferente de `IP_LIBERADO`, o sistema envia um código de 6 dígitos ao **celular** do usuário (10 minutos, 5 tentativas); sem celular cadastrado, o acesso é **bloqueado** com aviso. Fluxo completo em `../geral/autenticacao-spec.md#2fa`.
 - **Estado atual:** o cadastro **não exige celular** ao marcar Externo (o bloqueio só aparece no login); hoje o envio é simulado (log), sem provedor real.
 - **Impacto em Legados:** não aplicável. Hoje 1 usuário Externo (com celular).
 
@@ -133,7 +133,7 @@
 
 ## Dependências e Impactos Cruzados
 
-- **Autenticação e Acesso** (`../02-autenticacao-e-acesso.md`): login, troca de senha, 2FA e a tabela de perfis dependem destes campos; esse doc diz que os perfis fora dos quatro têm "acesso admin genérico" — incorreto, a corrigir quando for revisado.
+- **Autenticação e Acesso** (`../geral/autenticacao-spec.md`): login, troca de senha, 2FA e as travas de perfil dependem destes campos; o antigo `02-autenticacao-e-acesso.md` (que falava em "acesso admin genérico") foi substituído por essa spec em 2026-12-11.
 - **Clientes** (`clientes-spec.md`): os `supervisor` ativos alimentam o campo Supervisor/Vendedor; **mudar o nome** ou inativar/excluir um supervisor afeta a carteira (a regra de carteira compara pelo **nome**).
 - **Concessão de Créditos** (`concessao-creditos-spec.md`): `creditos.usuario_id` guarda quem lançou; como "excluir" agora inativa, a coluna Solicitante continua preenchida.
 - **Banco de Dados** (`../12-banco-de-dados.md`): tabelas `usuarios` (e-mail único, `tipo_acesso` ENUM, `senha_temporaria`) e `usuarios_logs`.

@@ -2,7 +2,7 @@
 
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
-> Relacionado: `02-autenticacao-e-acesso.md`, `pedidos/pedido-admin-spec.md`,
+> Relacionado: `geral/autenticacao-spec.md`, `pedidos/pedido-admin-spec.md`,
 > `pedidos/descontos-spec.md`, `pedidos/i18n-spec.md`, `cadastros/campanhas-spec.md`,
 > `cadastros/canal-venda-spec.md`, `cadastros/clientes-spec.md`, `cadastros/cotacao-cambio-spec.md`,
 > `cadastros/produtos-spec.md`, `cadastros/bonus-material-apoio-spec.md`, `cadastros/concessao-creditos-spec.md`,
@@ -33,7 +33,7 @@
 - **Barra superior:** razão social, CNPJ, badge "Cliente" e Sair (pede confirmação: "Deseja realmente sair?"). Para quem tem grupo de empresas, o nome abre o modal Trocar Empresa (ver [Grupo de Empresas](#grupo)).
 - **Tema:** sempre claro. O alternador de tema é só do portal admin, para manter o visual do portal externo igual para todos os clientes.
 - **Idioma e moeda:** textos em PT/EN/ES conforme `clientes.idioma` e preços na moeda do cliente (`clientes.moeda`). Ver [Idioma e Formatação](pedidos/i18n-spec.md).
-- **Senha temporária:** com `senha_temporaria = 1`, um modal obrigatório pede a nova senha antes de usar o portal. Ver [Autenticação](02-autenticacao-e-acesso.md#senha-temporária-trocar-senhaphp) e a regra de senha em [Perfil e Senha](#perfil).
+- **Senha temporária:** com `senha_temporaria = 1`, um modal obrigatório pede a nova senha antes de usar o portal. Ver [Autenticação](geral/autenticacao-spec.md#senha) e a regra de senha em [Perfil e Senha](#perfil).
 - **Impacto em Legados:** nenhum, a regra já está vigente.
 
 ---
@@ -373,9 +373,9 @@
   - **Composição:** no mínimo **6 caracteres**, com pelo menos **1 letra** (A–Z, maiúscula ou minúscula), **1 número** (0–9) e **1 caractere especial** (qualquer caractere que não seja letra A–Z nem número). A confirmação precisa ser igual, e a senha padrão "123" fica recusada pela própria regra.
   - **Vale para todos:** clientes e usuários internos (comercial, financeiro, supervisor, TI), em toda tela em que uma senha é definida (Meu Perfil, troca obrigatória `trocar-senha.php` e qualquer outra).
   - **Mensagem:** "A senha deve ter no mínimo 6 caracteres, com pelo menos 1 letra, 1 número e 1 caractere especial.".
-  - **Estado atual (a mudar):** mínimo de 4 caracteres, sem exigência de composição. A senha "123" só é recusada no `trocar-senha.php`.
+  - **Implementada em 2026-12-11** (ver `geral/autenticacao-spec.md#senha`); a senha temporária definida pelo admin no cadastro de usuários segue com 8 caracteres.
 - **Alterar senha:** Nova Senha e Confirmar Senha são obrigatórias, e a troca zera `senha_temporaria`. Mensagens: "Informe a nova senha.", "As senhas não conferem." e "Senha alterada com sucesso!".
-- **Estado atual (a mudar):** a senha é gravada e comparada em texto puro (`login.php`, `perfil.php`, `trocar-senha.php`). Isso contraria a regra de [Senha e Acesso ao Portal](cadastros/clientes-spec.md#senha), que diz que a senha não é armazenada em texto puro.
+- **Armazenamento:** a senha é gravada com hash bcrypt desde 2026-12-09, com migração gradual no login (ver `geral/autenticacao-spec.md#senha`).
 - **Impacto em Legados:**
   - As senhas atuais que não seguem a regra **continuam valendo**. A regra só é exigida na próxima troca, e ninguém é bloqueado no login.
   - Passar a guardar a senha com hash exige migrar as senhas atuais.
@@ -495,7 +495,7 @@
 - **Pedidos (admin) e Importa Pedido** (`pedidos/pedido-admin-spec.md`, `config.php`):
   - O número `PAAMMNNNNN` com sequência única vale para `admin/novo-pedido.php`, `criarPedidoBonificado()` e os pedidos importados do A&M, não só para o portal.
   - Os pedidos do portal entram no fluxo `comercial → financeiro → faturamento → faturado`, e o portal passa a tratar `faturamento` em Meus Pedidos e no detalhe. O dashboard ainda é pendência.
-- **Autenticação** (`02-autenticacao-e-acesso.md`, `cadastros/clientes-spec.md#senha`): a regra de senha nova vale também para os usuários internos e para a troca obrigatória. A regra de não guardar senha em texto puro está no `clientes-spec.md` e ainda não está implementada.
+- **Autenticação** (`geral/autenticacao-spec.md`, `cadastros/clientes-spec.md#senha`): a regra de senha nova vale também para os usuários internos e para a troca obrigatória. A regra de não guardar senha em texto puro está no `clientes-spec.md` e ainda não está implementada.
 - **Descontos e crédito** (`pedidos/descontos-spec.md`, `cadastros/concessao-creditos-spec.md#consumo`): a ordem Pix × crédito e a regra "Pix e crédito só em BRL" ficam nesta spec ([Forma de Pagamento](#pagamento), [Crédito](#credito)); o antigo `10-regras-de-negocio.md` foi removido em 2026-12-11.
 - **Bônus MA** (`cadastros/bonus-material-apoio-spec.md`):
   - A aprovação gravada em `bonus_ma_logs` (mês de referência e faturamento do mês anterior) é a base do saldo no portal, e o saldo expira no mês.

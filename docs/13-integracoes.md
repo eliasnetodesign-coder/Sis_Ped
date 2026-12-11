@@ -17,7 +17,7 @@
 
 ## WhatsApp — 2FA (`enviarWhatsappCodigo()` em `config.php`)
 
-- Ponto **único** de integração com a API de WhatsApp para a verificação de acesso (ver [Autenticação e Acesso](02-autenticacao-e-acesso.md)).
+- Ponto **único** de integração com a API de WhatsApp para a verificação de acesso (ver [Autenticação e Acesso](geral/autenticacao-spec.md)).
 - Hoje registra o envio em `whatsapp_logs` e `logs/whatsapp.log` (**modo simulação**), para funcionar em ambiente sem provedor.
 - Pronto para plugar um provedor real (WhatsApp Cloud API da Meta, Twilio, etc.). Remetente em `WHATSAPP_REMETENTE`; validade do código em `WHATSAPP_CODIGO_VALIDADE`.
 
@@ -31,4 +31,4 @@
 
 Além das tabelas de log no banco, a pasta `logs/` guarda arquivos como `whatsapp.log` (envios 2FA em modo simulação).
 
-Relacionado: [Banco de Dados](12-banco-de-dados.md), [Autenticação e Acesso](02-autenticacao-e-acesso.md), [Cotação e Câmbio](cadastros/cotacao-cambio-spec.md).
+Relacionado: [Banco de Dados](12-banco-de-dados.md), [Autenticação e Acesso](geral/autenticacao-spec.md), [Cotação e Câmbio](cadastros/cotacao-cambio-spec.md).

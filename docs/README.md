@@ -7,7 +7,7 @@ Documentação modular do **Sis_Ped**, sistema web de gestão de pedidos B2B da 
 | # | Documento | Conteúdo |
 |---|-----------|----------|
 | 01 | [Visão Geral](01-visao-geral.md) | Propósito, arquitetura, stack e requisitos técnicos |
-| 02 | [Autenticação e Acesso](02-autenticacao-e-acesso.md) | Login, 2FA por WhatsApp, perfis e proteção de rotas |
+| 02 | [Autenticação e Acesso](geral/autenticacao-spec.md) | Login, senha, 2FA por WhatsApp, perfis e travas de rota |
 | 03 | [Portal Administrativo](03-portal-admin.md) | Dashboard admin, navegação e tema |
 | 04 | [Cadastros Comerciais](04-cadastros-comerciais.md) | Índice dos cadastros (detalhados em [`cadastros/`](cadastros/)): clientes, produtos, preços, canal, NCM, metas, bônus, créditos, usuários |
 | 05 | [Campanhas](cadastros/campanhas-spec.md) | Modelo avançado de campanhas (condições, desconto, bonificação) |
@@ -24,5 +24,5 @@ Documentação modular do **Sis_Ped**, sistema web de gestão de pedidos B2B da 
 ## Convenções
 
 - **Portais:** o sistema tem dois portais — **Admin** (equipe interna) e **Cliente** (comprador externo).
-- **Perfis de acesso:** `comercial`, `financeiro`, `supervisor`, `tecnologia da informacao` (acesso total) e `cliente`. Ver [Autenticação e Acesso](02-autenticacao-e-acesso.md).
+- **Perfis de acesso:** `comercial`, `financeiro`, `supervisor`, `tecnologia da informacao` (acesso total) e `cliente`. Ver [Autenticação e Acesso](geral/autenticacao-spec.md#perfis).
 - **Fonte de verdade:** a lógica de negócio (descontos, campanhas, moeda) é avaliada no **PHP** (`config.php`); o JavaScript apenas espelha para preview.

@@ -107,6 +107,19 @@ function ncmUfNomesLegado(): array {
  * Senhas (clientes.senha / usuarios.senha): guardadas como hash (`password_hash`). Contas antigas ainda
  * podem ter a senha em texto puro; ela é aceita no login e regravada como hash ao acertar (migração gradual).
  */
+/**
+ * Regra da senha escolhida pelo próprio usuário (troca obrigatória e Meu Perfil):
+ * mínimo 6 caracteres, com 1 letra, 1 número e 1 caractere especial (autenticacao-spec#senha).
+ * Devolve a mensagem de erro (já traduzida) ou null se a senha passa.
+ */
+function senhaRegraErro(string $senha): ?string {
+    if (mb_strlen($senha) < 6 || !preg_match('/[A-Za-z]/', $senha)
+        || !preg_match('/[0-9]/', $senha) || !preg_match('/[^A-Za-z0-9]/', $senha)) {
+        return t('A senha deve ter no mínimo 6 caracteres, com pelo menos 1 letra, 1 número e 1 caractere especial.');
+    }
+    return null;
+}
+
 function senhaHash(string $senha, int $cost = 10): string {
     return password_hash($senha, PASSWORD_BCRYPT, ['cost' => $cost]);
 }
