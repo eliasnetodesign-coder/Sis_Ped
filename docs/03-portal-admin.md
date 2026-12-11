@@ -44,4 +44,4 @@ A sidebar é uma `offcanvas-md`: drawer no mobile, fixa no desktop. Os submenus 
 - [Campanhas](cadastros/campanhas-spec.md)
 - [Pedidos](pedidos/pedido-admin-spec.md)
 - [Relatórios](07-relatorios.md)
-- [Módulo Financeiro](08-modulo-financeiro.md)
+- [Módulo Financeiro](financeiro/financeiro-spec.md)

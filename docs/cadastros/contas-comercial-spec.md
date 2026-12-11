@@ -2,7 +2,7 @@
 
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
-> Relacionado: `../08-modulo-financeiro.md` (telas do Financeiro), `concessao-creditos-spec.md`, `bonus-material-apoio-spec.md`.
+> Relacionado: `../financeiro/financeiro-spec.md` (telas do Financeiro), `concessao-creditos-spec.md`, `bonus-material-apoio-spec.md`.
 > **Escopo:** as duas telas `admin/cadastros/contas-receber.php` e `admin/cadastros/contas-pagar.php` (versão "Comercial")
 > e o que fazer com elas. As regras dos títulos em si (situação, exclusão, validação) pertencem às telas do **Financeiro**
 > (`admin/financeiro/contas-receber.php` e `contas-pagar.php`) e serão especificadas junto com o Módulo Financeiro.
@@ -59,7 +59,7 @@
 
 ## Dependências e Impactos Cruzados
 
-- **Módulo Financeiro** (`../08-modulo-financeiro.md`): é onde passam a viver as telas e as regras dos títulos; a spec do módulo ainda será escrita.
+- **Módulo Financeiro** (`../financeiro/financeiro-spec.md`): é onde vivem as telas e as regras dos títulos; os itens daqui estão nas [pendências](../financeiro/financeiro-spec.md#pendencias) de lá (2026-12-11).
 - **Concessão de Créditos** (`concessao-creditos-spec.md`) e **Bônus MA** (`bonus-material-apoio-spec.md`): a Média de Atraso lê `contas_receber`.
 - **Portal do Cliente** (`../09-portal-cliente-spec.md`): as telas Financeiro e Dashboard do cliente leem `contas_receber`.
 
@@ -87,4 +87,4 @@
 
 ---
 
-Voltar ao [índice de Cadastros](../04-cadastros-comerciais.md) · Ver também [Módulo Financeiro](../08-modulo-financeiro.md).
+Voltar ao [índice de Cadastros](../04-cadastros-comerciais.md) · Ver também [Módulo Financeiro](../financeiro/financeiro-spec.md).

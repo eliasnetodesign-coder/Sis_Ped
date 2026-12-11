@@ -15,7 +15,7 @@ Documentação modular do **Sis_Ped**, sistema web de gestão de pedidos B2B da 
 |  | [Descontos](pedidos/descontos-spec.md) | Camadas de desconto, campanha, bonificação, múltiplo e recálculo |
 |  | [Margem e Detalhamento Fiscal](pedidos/margem-fiscal-spec.md) | Waterfall da margem, NF, impostos, exportação e congelamento ao faturar |
 | 07 | [Relatórios](07-relatorios.md) | 9 relatórios de faturamento |
-| 08 | [Módulo Financeiro](08-modulo-financeiro.md) | Contas, fornecedores, ordens de pagamento/investimento |
+| 08 | [Módulo Financeiro](financeiro/financeiro-spec.md) | Contas, fornecedores, ordens de pagamento/investimento (o que é do A&M não tem spec) |
 | 09 | [Portal do Cliente](09-portal-cliente-spec.md) | Dashboard, pedidos, financeiro, perfil, grupo de empresas |
 | 11 | [Idioma e Formatação](pedidos/i18n-spec.md) | Tradução PT/EN/ES do portal, nome do produto, formatos e mapa das regras de moeda |
 | 12 | [Banco de Dados](12-banco-de-dados.md) | Tabelas, colunas-chave e migrações automáticas |

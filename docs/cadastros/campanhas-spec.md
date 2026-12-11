@@ -2,7 +2,7 @@
 
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
-> Relacionado: `../pedidos/pedido-admin-spec.md`, `../08-modulo-financeiro.md`,
+> Relacionado: `../pedidos/pedido-admin-spec.md`, `../financeiro/financeiro-spec.md`,
 > `../pedidos/descontos-spec.md`, `../pedidos/i18n-spec.md`, `../12-banco-de-dados.md`,
 > `../13-integracoes.md`, `produtos-spec.md`, `canal-venda-spec.md`.
 > **Escopo:** cadastro de campanhas do Comercial (`admin/cadastros/campanhas.php`), a avaliação das
@@ -364,7 +364,7 @@
 - **Cadastro de Produtos** (`produtos-spec.md`): renomear linha/grupo/subgrupo ou trocar `codigo_produto` muda quais itens (do SisPed e do A&M) entram nas condições e alvos.
 - **Canal de Venda** (`canal-venda-spec.md`): a avaliação do A&M procura os canais pelos nomes exatos **"Distribuidor"** e **"Varejo"** — renomeá-los faz campanhas restritas a canal deixarem de valer para pedidos do A&M.
 - **Pedidos** (`../pedidos/pedido-admin-spec.md`, `../pedidos/descontos-spec.md`): a nova regra de edição (preservar o % dos itens sem mudança de qtd; não aplicar campanha em pedido importado do A&M) muda `recalcularDescontosCampanha()`, `recalcularValorItem()` / `melhorCampanhaItem()` (`admin/pedido.php`) e a edição em `cliente/novo-pedido.php` — esses documentos precisam refletir a regra.
-- **Módulo Financeiro** (`../08-modulo-financeiro.md`): o check 4 da Análise Financeira depende deste cadastro — desativar/editar uma campanha muda a pré-seleção de pedidos para liberação.
+- **Análise Financeira do A&M** (`admin/financeiro/analise-financeira.php`, sem spec — A&M fica fora das specs): o check 4 da Análise Financeira depende deste cadastro — desativar/editar uma campanha muda a pré-seleção de pedidos para liberação.
 - **Integrações A&M** (`../13-integracoes.md`): "Gravar também no A&M" escreve % Diretoria, Obs e executa "Conclui Pedido" no A&M.
 
 ---

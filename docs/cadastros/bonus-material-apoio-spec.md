@@ -120,7 +120,7 @@
 - **Pedidos e Cotação** (`cotacao-cambio-spec.md`): o faturamento depende de `status = 'faturado'`, `data_faturamento`, `moeda`, `cotacao`.
 - **Bônus de Desempenho** (`bonus-desempenho-spec.md`): mesma data-base de faturamento e mesmo padrão de valor congelado.
 - **Portal do Cliente** (`../09-portal-cliente-spec.md`): `cliente/dashboard.php`, `layout/header.php` e `cliente/novo-pedido.php` calculam o saldo a partir do log (valor congelado).
-- **Contas a receber** (`../08-modulo-financeiro.md`): fonte da Méd. Atr.
+- **Contas a receber** (`../financeiro/financeiro-spec.md#receber`): fonte da Méd. Atr.
 - **Banco de Dados** (`../12-banco-de-dados.md`): `bonus_ma_logs` (`valor_utilizado`, `valor_ma`, `motivo`).
 
 ---

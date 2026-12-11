@@ -139,7 +139,7 @@
 - **Metas** (`metas-spec.md`): fornece a coluna Meta; só informativa.
 - **Crédito do cliente** (`concessao-creditos-spec.md`, `../09-portal-cliente-spec.md#credito`): a aprovação do Financeiro cria/atualiza `creditos` e `creditos_logs`; o crédito é usado no checkout do portal.
 - **Pedidos e Cotação** (`cotacao-cambio-spec.md`): o faturamento depende de `pedidos.status = 'faturado'`, `data_faturamento`, `moeda` e `cotacao`. Os relatórios de faturamento (`../07-relatorios.md`) ainda agrupam pelo `data_pedido` — ver [Pendências](#pendencias); o Bônus de Material de Apoio já usa `data_faturamento`, como o BD.
-- **Contas a receber** (`../08-modulo-financeiro.md`): fonte da Méd. Atrasos (vencimento no trimestre).
+- **Contas a receber** (`../financeiro/financeiro-spec.md#receber`): fonte da Méd. Atrasos (vencimento no trimestre).
 - **Bônus de Material de Apoio** (`bonus-material-apoio-spec.md`): módulo irmão, mensal, com o mesmo padrão de valor congelado (aprovação em etapa única).
 - **Banco de Dados** (`../12-banco-de-dados.md`): `bonus_desempenho_logs`, `creditos`, `creditos_logs`.
 
