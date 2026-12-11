@@ -401,6 +401,14 @@ function db() {
                 valor      VARCHAR(255) NULL,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"); } catch (PDOException $e) {}
+            // Cache das cotações de datas passadas (PTAX do BCB) usadas por cotacaoNaData()
+            try { $pdo->exec("CREATE TABLE IF NOT EXISTS cotacao_historico (
+                moeda      CHAR(3) NOT NULL,
+                data       DATE NOT NULL,
+                taxa       DECIMAL(12,6) NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (moeda, data)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"); } catch (PDOException $e) {}
             // Campanhas avançadas: condições combinadas (E), valor-alvo (OU) e bonificação selecionável
             try { $pdo->exec("CREATE TABLE IF NOT EXISTS campanha_condicoes (
                 id              INT AUTO_INCREMENT PRIMARY KEY,
@@ -3155,6 +3163,58 @@ function cotacaoDia($moeda) {
  * ['taxa'=>float, 'fallback'=>bool] ou null quando não se aplica
  * (moeda BRL ou nenhuma taxa disponível).
  */
+/**
+ * Cotação (R$ por 1 USD/EUR) de uma DATA PASSADA: PTAX de fechamento do Banco Central, taxa de compra, do último
+ * dia útil até a data (fim de semana/feriado = dia útil anterior). Data de hoje ou futura → cotacaoDia().
+ * Guarda em cotacao_historico (a PTAX de um dia passado não muda). null quando não há cotação (BCB fora do ar).
+ */
+function cotacaoNaData($moeda, $data): ?float {
+    static $mem = [];
+    $moeda = strtoupper((string)$moeda);
+    if ($moeda !== 'USD' && $moeda !== 'EUR') return null;
+    $ts = strtotime((string)$data);
+    if ($ts === false) return null;
+    $data = date('Y-m-d', $ts);
+    if ($data >= date('Y-m-d')) return cotacaoDia($moeda);
+    $k = $moeda . '|' . $data;
+    if (array_key_exists($k, $mem)) return $mem[$k];
+
+    $q = db()->prepare('SELECT taxa FROM cotacao_historico WHERE moeda = ? AND data = ?');
+    $q->execute([$moeda, $data]);
+    $t = $q->fetchColumn();
+    if ($t !== false && (float)$t > 0) return $mem[$k] = (float)$t;
+
+    // Busca os 10 dias até a data (cobre feriados emendados) e guarda todos os dias com fechamento.
+    $url = 'https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/'
+         . 'CotacaoMoedaPeriodo(moeda=@moeda,dataInicial=@dataInicial,dataFinalCotacao=@dataFinalCotacao)'
+         . '?@moeda=' . rawurlencode("'" . $moeda . "'")
+         . '&@dataInicial=' . rawurlencode("'" . date('m-d-Y', strtotime('-10 days', $ts)) . "'")
+         . '&@dataFinalCotacao=' . rawurlencode("'" . date('m-d-Y', $ts) . "'")
+         . '&$format=json&$select=cotacaoCompra,dataHoraCotacao,tipoBoletim';
+    $raw = false;
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10]);
+        $raw = curl_exec($ch);
+        if (curl_getinfo($ch, CURLINFO_HTTP_CODE) !== 200) $raw = false;
+        curl_close($ch);
+    }
+    if ($raw === false) $raw = @file_get_contents($url);
+    $d = $raw ? json_decode($raw, true) : null;
+    $fech = []; // 'Y-m-d' => taxa de fechamento
+    foreach (($d['value'] ?? []) as $v) {
+        if (($v['tipoBoletim'] ?? '') !== 'Fechamento' || (float)($v['cotacaoCompra'] ?? 0) <= 0) continue;
+        $fech[substr((string)$v['dataHoraCotacao'], 0, 10)] = (float)$v['cotacaoCompra'];
+    }
+    $fech = array_filter($fech, fn($dia) => $dia <= $data, ARRAY_FILTER_USE_KEY);
+    if (!$fech) return $mem[$k] = null;   // sem resposta: não guarda, tenta de novo na próxima requisição
+    ksort($fech);
+    $fech[$data] = end($fech);           // a própria data (fim de semana/feriado = último dia útil)
+    $ins = db()->prepare('INSERT IGNORE INTO cotacao_historico (moeda, data, taxa) VALUES (?, ?, ?)');
+    foreach ($fech as $dia => $taxa) $ins->execute([$moeda, $dia, $taxa]);
+    return $mem[$k] = $fech[$data];
+}
+
 function cotacaoExibicaoPedido($moeda, $cotacaoPedido): ?array {
     if (strtoupper((string)$moeda) === 'BRL') return null;
     $c = (float)$cotacaoPedido;
@@ -4662,8 +4722,11 @@ function calcularMargemPedidoAEM(array $p): array {
     $descCanal   = (float)($itensAem[0]['pct_descto'] ?? 0);
     $descCliente = (float)($itensAem[0]['pct_descto_st'] ?? 0);
     $moeda       = ($cli['moeda'] ?? '') ?: 'BRL';
+    // Exportação: o pedido do A&M não traz cotação → a da data do pedido (PTAX), não a do dia.
+    $dataCotacao = ($p['data_pedido'] ?? null) ?: (($p['data'] ?? null) ?: date('Y-m-d'));
     $pedido = [
         'moeda'             => $moeda,
+        'cotacao'           => $moeda !== 'BRL' ? cotacaoNaData($moeda, $dataCotacao) : null,
         'lote_id'           => null,
         'data_pedido'       => $p['data'] ?: date('Y-m-d'),
         'tipo_venda'        => 'venda',

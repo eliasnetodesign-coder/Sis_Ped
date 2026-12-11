@@ -210,6 +210,7 @@ O modal mostra, no topo, o total do pedido por etapa (Total dos Produtos e o qua
 > Pedidos faturados no A&M (que não existem no SisPed) têm a margem calculada ao vivo, montando em memória o pedido que o Importa Pedido criaria.
 
 - `calcularMargemPedidoAEM()`: mesmo waterfall, sem gravar nada; preço, NCM e custo MP dos cadastros do SisPed; canal pelo "Pedido Accademia" do A&M; "00 - A Vista" = Pix 5%; "Crédito Utilizado" do A&M = crédito aplicado.
+- **Cliente em moeda estrangeira:** o pedido do A&M não traz cotação; a [Exportação](#exportacao) usa a cotação **da data do pedido** (data do pedido no A&M; sem ela, a data do grid), pela PTAX de fechamento do Banco Central (`cotacaoNaData()`, ver `../cadastros/cotacao-cambio-spec.md#historica`). Sem resposta do BCB, cai na cotação do dia. *(Decidido em 2026-12-11; antes usava a cotação do dia, e a margem de pedido já faturado mudava com o câmbio.)*
 - **Sempre ao vivo** (decisão da spec de Impostos: não há faturamento no SisPed para congelar).
 - Regras do import em si: bloco "Financeiro e A&M" (a especificar).
 - **Impacto em Legados:** não aplicável.
@@ -285,3 +286,4 @@ O modal mostra, no topo, o total do pedido por etapa (Total dos Produtos e o qua
 |---|---|---|
 | 1 | 2026-12-10 | Criação a partir do código em produção. Substitui o "Botão Margem" e o "Detalhamento Fiscal" de `06-pedidos.md` (Custo MP e Custos Fixos deixaram de ser manuais). |
 | 2 | 2026-12-11 | Decisões com o usuário: faturar congela também preços e alíquotas fiscais por item; margem e fiscal mantidos para todos os perfis; Desconto Financeiro em todo pedido Pix; pedido em moeda estrangeira com preço convertido pela cotação e sem impostos do NCM; avisos de cadastro faltando no topo dos modais; coluna Accademia segue o Tipo do canal. Bonificação adiada. Na mesma data, também foi decidido que o fiscal de exportação usa o preço na moeda × cotação. **Implementado e testado** (`config.php`: `icmsChaveUF()`, `fiscalProdutosAoVivo()`, `congelarFiscalItens()`, coluna `pedidos.fiscal_json` com backfill; `admin/pedido.php`, `admin/pedidos.php`, `admin/partials/margem-waterfall.php`). |
+| 3 | 2026-12-11 | Pedidos do A&M em moeda estrangeira: margem com a cotação da data do pedido (PTAX do BCB, `cotacaoNaData()`), não mais a do dia. **Implementado e testado** (`config.php`: `calcularMargemPedidoAEM()`). |

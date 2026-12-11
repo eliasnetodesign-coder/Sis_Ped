@@ -129,6 +129,20 @@
 
 ---
 
+## Cotação de Data Passada (PTAX) <a name="historica"></a>
+
+### Regra definida
+> Quando a conta precisa do câmbio de um dia que já passou, usa a PTAX de fechamento do Banco Central daquele dia, guardada depois da primeira consulta.
+
+- **`cotacaoNaData($moeda, $data)`:** USD/EUR em R$, taxa de **compra** do boletim de **Fechamento** da PTAX (API Olinda do BCB, `CotacaoMoedaPeriodo`, sem chave). Fim de semana e feriado usam o último dia útil anterior. Data de hoje ou futura → `cotacaoDia()`. BRL → `null`.
+- **Por que PTAX e não AwesomeAPI:** é a taxa oficial por data, sem limite de uso; a AwesomeAPI respondeu "cota excedida" (429) para este servidor em 2026-12-11.
+- **Cache:** tabela `cotacao_historico (moeda, data, taxa)`; cada consulta busca os 10 dias até a data e grava todos os dias com fechamento (a PTAX de um dia passado não muda). Timeout de 10s.
+- **Falha:** sem resposta do BCB, retorna `null` e não grava nada (tenta de novo na próxima requisição); quem chama cai no fallback da [Exibição](#exibicao) (cotação do dia).
+- **Quem usa:** margem dos pedidos do A&M em moeda estrangeira (`calcularMargemPedidoAEM()`, `../pedidos/margem-fiscal-spec.md#aem`). Também serve para a correção proposta na [pendência](#pendencias) de pedidos sem cotação.
+- **Impacto em Legados:** não aplicável (função nova, 2026-12-11).
+
+---
+
 ## Critérios de Aceite
 
 - [ ] Dado `USDBRL.bid` e `EURBRL.bid` presentes na resposta da API, quando `buscarCotacaoAPI()` é chamada, então retorna `usd`, `eur` e `data` preenchidos.
@@ -157,7 +171,8 @@
 - **Relatórios e bônus** (`../07-relatorios.md`, `bonus-desempenho-spec.md`, `bonus-material-apoio-spec.md`): consomem a conversão de [Somatórios](#somatorios).
 - **Idioma e moeda** (`../pedidos/i18n-spec.md#moeda`): conversão de totais em BRL (`valor_total * cotacao`) usada em dashboards/relatórios depende de `pedidos.cotacao`, documentado aqui.
 - **Configurações** (`configuracoes`): `cotacao_usd`, `cotacao_eur`, `cotacao_data`, `cotacao_atualizado` são chaves globais compartilhadas via `getConfig()`/`setConfig()` — as mesmas chaves usadas pelo Câmbio de Segurança são **distintas** (`dolar_seguranca`/`euro_seguranca`), sem sobreposição.
-- **Integrações** (`../13-integracoes.md`): referência geral à AwesomeAPI como integração externa do sistema.
+- **Integrações** (`../13-integracoes.md`): referência geral à AwesomeAPI e à PTAX do BCB como integrações externas do sistema.
+- **Margem do A&M** (`../pedidos/margem-fiscal-spec.md#aem`): exportação usa a [cotação da data do pedido](#historica).
 
 ---
 
@@ -171,6 +186,7 @@
 - **Uso em Pedidos (2026-12-08):** item adicionado copia a cotação do pedido; bonificado automático sem cotação; importação A&M grava cotação para cliente USD/EUR (a implementar) — → [Ir para Regra](#uso-pedidos)
 - **Exibição e Conversão:** prioriza cotação congelada do pedido; fallback à cotação atual quando ausente, com flag `fallback` — → [Ir para Regra](#exibicao)
 - **Conversão em Somatórios:** `valor_total × cotacao`, pedido sem cotação entra 1:1 — → [Ir para Regra](#somatorios)
+- **Cotação de Data Passada (2026-12-11):** PTAX de fechamento do BCB (compra), último dia útil até a data, cache em `cotacao_historico` — → [Ir para Regra](#historica)
 - **Distinção do Câmbio de Segurança:** valores independentes por design; câmbio de segurança documentado em `tabela-precos-spec.md#cambio` — → [Ir para Regra](#distincao)
 
 ---
@@ -190,3 +206,4 @@
 |---|---|---|
 | 1 | 2026-08-04 | Criação inicial — spec extraído da seção "Cotação do Dia" de `tabela-precos-spec.md` (v2), detalhado a partir do código de `config.php` (`buscarCotacaoAPI()`, `cotacaoDia()`, `cotacaoExibicaoPedido()`) e `admin/cadastros/tabela-precos.php`. Câmbio de Segurança permanece em `tabela-precos-spec.md#cambio`. |
 | 2 | 2026-12-08 | Revisão conforme produção: documentados a cópia da cotação ao adicionar item (`admin/pedido.php`), o bonificado automático sem cotação, a importação do A&M (hoje sem cotação; decidido gravar para cliente USD/EUR) e a nova seção [Conversão em Somatórios](#somatorios) (1:1 sem cotação). Aberta a pendência de pedidos sem cotação, com proposta. Status → Em definição. |
+| 3 | 2026-12-11 | Nova seção [Cotação de Data Passada (PTAX)](#historica): `cotacaoNaData()` com a PTAX do BCB e cache em `cotacao_historico`, usada pela margem dos pedidos do A&M em moeda estrangeira. **Implementado e testado.** |

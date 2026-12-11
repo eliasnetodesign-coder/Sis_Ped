@@ -26,6 +26,7 @@
 - `buscarCotacaoAPI()` consulta USD-BRL e EUR-BRL via cURL.
 - `cotacaoDia($moeda)` cacheia a cotação do dia em `configuracoes` (`cotacao_usd`, `cotacao_eur`, `cotacao_data`) — **1 chamada por dia**, com fallback ao último valor.
 - Botão "Buscar cotação" em `admin/cadastros/tabela-precos.php` (`?cotacao=1`) atualiza o cache manualmente. Ver [Cotação e Câmbio](cadastros/cotacao-cambio-spec.md).
+- Cotação de **data passada**: `cotacaoNaData($moeda, $data)` usa a **PTAX do Banco Central** (API Olinda, fechamento, compra), com cache em `cotacao_historico`. Ver [Cotação e Câmbio](cadastros/cotacao-cambio-spec.md#historica).
 
 ## Logs em arquivo
 
