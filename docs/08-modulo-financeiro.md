@@ -36,6 +36,6 @@ Visão dos clientes sob a ótica financeira (títulos, saldo devedor, limite de 
 - **Cards de resumo** (apenas status `aprovado`): Total Investido, Retorno Esperado, **ROI Esperado** = `(retorno/investimento − 1) × 100%`.
 - Filtro por status. Operações: Criar / Editar / Excluir.
 
-> Os valores deste módulo permanecem em **R$** (tabelas próprias, sem conversão multimoeda). Ver [Multimoeda](11-multimoeda-e-i18n.md).
+> Os valores deste módulo permanecem em **R$** (tabelas próprias, sem conversão multimoeda). Ver [Idioma e Formatação](pedidos/i18n-spec.md#moeda).
 
-Relacionado: [Cadastros Comerciais](04-cadastros-comerciais.md), [Regras de Negócio](10-regras-de-negocio.md).
+Relacionado: [Cadastros Comerciais](04-cadastros-comerciais.md), [Concessão de Créditos](cadastros/concessao-creditos-spec.md).

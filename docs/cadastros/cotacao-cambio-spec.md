@@ -3,8 +3,8 @@
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
 > Relacionado: `tabela-precos-spec.md` (Câmbio de Segurança, seção que
-> **permanece** naquele documento), `../11-multimoeda-e-i18n.md`,
-> `../13-integracoes.md`, `../06-pedidos.md`.
+> **permanece** naquele documento), `../pedidos/i18n-spec.md`,
+> `../13-integracoes.md`, `../pedidos/pedido-admin-spec.md`.
 > **Escopo:** consulta, cache e uso da cotação comercial diária USD/EUR em
 > BRL (AwesomeAPI) — `buscarCotacaoAPI()`, `cotacaoDia()` e
 > `cotacaoExibicaoPedido()`. **Não cobre** o Câmbio de Segurança
@@ -152,10 +152,10 @@
 ## Dependências e Impactos Cruzados
 
 - **Tabela de Preços** (`tabela-precos-spec.md`): hospeda a UI do botão "Buscar cotação" (`admin/cadastros/tabela-precos.php?cotacao=1`); Câmbio de Segurança é regra separada e permanece naquele documento.
-- **Pedidos** (`../06-pedidos.md`): `admin/novo-pedido.php` e `cliente/novo-pedido.php` chamam `cotacaoDia()` na criação; `pedidos.cotacao` é a coluna congelada consumida por este spec. Inclusão de item em `admin/pedido.php` copia a cotação do pedido; o desconto Pix usa a conversão de [Somatórios](#somatorios).
+- **Pedidos** (`../pedidos/pedido-admin-spec.md`): `admin/novo-pedido.php` e `cliente/novo-pedido.php` chamam `cotacaoDia()` na criação; `pedidos.cotacao` é a coluna congelada consumida por este spec. Inclusão de item em `admin/pedido.php` copia a cotação do pedido; o desconto Pix usa a conversão de [Somatórios](#somatorios).
 - **Importa Pedido A&M** (`campanhas-spec.md#avaliacao-am`, `criarPedidoImportadoAEM()`): passa a gravar a cotação para clientes USD/EUR.
 - **Relatórios e bônus** (`../07-relatorios.md`, `bonus-desempenho-spec.md`, `bonus-material-apoio-spec.md`): consomem a conversão de [Somatórios](#somatorios).
-- **Multimoeda e i18n** (`../11-multimoeda-e-i18n.md`): conversão de totais em BRL (`valor_total * cotacao`) usada em dashboards/relatórios depende de `pedidos.cotacao`, documentado aqui.
+- **Idioma e moeda** (`../pedidos/i18n-spec.md#moeda`): conversão de totais em BRL (`valor_total * cotacao`) usada em dashboards/relatórios depende de `pedidos.cotacao`, documentado aqui.
 - **Configurações** (`configuracoes`): `cotacao_usd`, `cotacao_eur`, `cotacao_data`, `cotacao_atualizado` são chaves globais compartilhadas via `getConfig()`/`setConfig()` — as mesmas chaves usadas pelo Câmbio de Segurança são **distintas** (`dolar_seguranca`/`euro_seguranca`), sem sobreposição.
 - **Integrações** (`../13-integracoes.md`): referência geral à AwesomeAPI como integração externa do sistema.
 

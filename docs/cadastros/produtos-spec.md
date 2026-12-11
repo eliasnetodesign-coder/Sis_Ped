@@ -3,7 +3,7 @@
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
 > Relacionado: `ncm-spec.md`, `tabela-precos-spec.md`,
-> `../06-pedidos.md`, `../10-regras-de-negocio.md`, `../11-multimoeda-e-i18n.md`.
+> `../pedidos/pedido-admin-spec.md`, `../pedidos/descontos-spec.md`, `../pedidos/i18n-spec.md`.
 > **Escopo:** CRUD de Produtos, composição de KIT e preço padrão inline.
 > Preços Network, Auxiliar, Dólar e Euro são gerenciados em `tabela-precos-spec.md`.
 
@@ -70,7 +70,7 @@
 > e possui versões em PT, EN e ES.
 
 - **`desc_cliente_pt` / `desc_cliente_en` / `desc_cliente_es`:** textarea, opcionais — texto rico/longo exibido ao cliente no portal; diferente da `descricao_*` interna (admin).
-- **Fallback:** se `desc_cliente_pt` estiver vazio, o portal exibe `descricao_pt` (comportamento definido em `../11-multimoeda-e-i18n.md`).
+- **Fallback:** se `desc_cliente_pt` estiver vazio, o portal exibe `descricao_pt` (comportamento definido em `../pedidos/i18n-spec.md#produto`).
 - **Aba separada:** editadas em aba própria ("Descrição Área do Cliente") no modal de produto, para não poluir os dados principais.
 
 ---
@@ -206,7 +206,7 @@
 
 - **NCM** (`ncm-spec.md`): `ncm_id` FK de `produtos` → soft delete de NCM é bloqueado por produto ativo vinculado.
 - **Tabela de Preços** (`tabela-precos-spec.md`): `preco_padrao` é gerenciado inline aqui; demais preços gerenciados no CRUD próprio.
-- **Pedidos** (`../06-pedidos.md`): `produto_id` FK em `pedidos`; `linha`, `grupo`, `subgrupo` usados em campanhas; `multiplo` governa quantidade no pedido.
+- **Pedidos** (`../pedidos/pedido-admin-spec.md`, `../pedidos/descontos-spec.md#multiplo`): `produto_id` FK em `pedidos`; `linha`, `grupo`, `subgrupo` usados em campanhas; `multiplo` governa quantidade no pedido.
 - **Campanhas** (`campanhas-spec.md`): `linha`, `grupo`, `subgrupo`, `produto_id` são os eixos de gatilho e alvo — renomear uma linha afeta o matching de campanhas ativas.
 - **Portal do Cliente**: `desc_cliente_pt/en/es` e `multiplo` exibidos na tela de pedido; `vendas_distribuidor/varejo/exportacao` podem filtrar produtos visíveis por canal (implementação futura).
 - **Kit Composicao**: produto excluído que seja componente de um KIT: comportamento definido na decisão de exclusão.

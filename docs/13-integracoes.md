@@ -25,10 +25,10 @@
 
 - `buscarCotacaoAPI()` consulta USD-BRL e EUR-BRL via cURL.
 - `cotacaoDia($moeda)` cacheia a cotação do dia em `configuracoes` (`cotacao_usd`, `cotacao_eur`, `cotacao_data`) — **1 chamada por dia**, com fallback ao último valor.
-- Botão "Buscar cotação" em `admin/cadastros/tabela-precos.php` (`?cotacao=1`) atualiza o cache manualmente. Ver [Multimoeda e i18n](11-multimoeda-e-i18n.md).
+- Botão "Buscar cotação" em `admin/cadastros/tabela-precos.php` (`?cotacao=1`) atualiza o cache manualmente. Ver [Cotação e Câmbio](cadastros/cotacao-cambio-spec.md).
 
 ## Logs em arquivo
 
 Além das tabelas de log no banco, a pasta `logs/` guarda arquivos como `whatsapp.log` (envios 2FA em modo simulação).
 
-Relacionado: [Banco de Dados](12-banco-de-dados.md), [Autenticação e Acesso](02-autenticacao-e-acesso.md), [Multimoeda e i18n](11-multimoeda-e-i18n.md).
+Relacionado: [Banco de Dados](12-banco-de-dados.md), [Autenticação e Acesso](02-autenticacao-e-acesso.md), [Cotação e Câmbio](cadastros/cotacao-cambio-spec.md).

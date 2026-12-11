@@ -2,8 +2,8 @@
 
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
-> Relacionado: `02-autenticacao-e-acesso.md`, `06-pedidos.md`,
-> `10-regras-de-negocio.md`, `11-multimoeda-e-i18n.md`, `cadastros/campanhas-spec.md`,
+> Relacionado: `02-autenticacao-e-acesso.md`, `pedidos/pedido-admin-spec.md`,
+> `pedidos/descontos-spec.md`, `pedidos/i18n-spec.md`, `cadastros/campanhas-spec.md`,
 > `cadastros/canal-venda-spec.md`, `cadastros/clientes-spec.md`, `cadastros/cotacao-cambio-spec.md`,
 > `cadastros/produtos-spec.md`, `cadastros/bonus-material-apoio-spec.md`, `cadastros/concessao-creditos-spec.md`,
 > `cadastros/grupo-empresas-spec.md`.
@@ -32,7 +32,7 @@
 - **Menu lateral:** Dashboard, Novo Pedido, Meus Pedidos, Financeiro e Meu Perfil. O botão **Bônus MA**, com o saldo, só aparece quando há saldo (ver [Bônus MA](#bonus-ma)).
 - **Barra superior:** razão social, CNPJ, badge "Cliente" e Sair (pede confirmação: "Deseja realmente sair?"). Para quem tem grupo de empresas, o nome abre o modal Trocar Empresa (ver [Grupo de Empresas](#grupo)).
 - **Tema:** sempre claro. O alternador de tema é só do portal admin, para manter o visual do portal externo igual para todos os clientes.
-- **Idioma e moeda:** textos em PT/EN/ES conforme `clientes.idioma` e preços na moeda do cliente (`clientes.moeda`). Ver [Multimoeda e i18n](11-multimoeda-e-i18n.md).
+- **Idioma e moeda:** textos em PT/EN/ES conforme `clientes.idioma` e preços na moeda do cliente (`clientes.moeda`). Ver [Idioma e Formatação](pedidos/i18n-spec.md).
 - **Senha temporária:** com `senha_temporaria = 1`, um modal obrigatório pede a nova senha antes de usar o portal. Ver [Autenticação](02-autenticacao-e-acesso.md#senha-temporária-trocar-senhaphp) e a regra de senha em [Perfil e Senha](#perfil).
 - **Impacto em Legados:** nenhum, a regra já está vigente.
 
@@ -106,7 +106,7 @@
 - **Busca:** por nome, código ou código de barras. Mostra só os produtos encontrados e abre a aba do primeiro resultado.
 - **Nome do produto:** `desc_cliente_{idioma}`, ou `descricao_pt` quando vazio, para o cliente ler o nome no idioma dele.
 - **Quantidade:** digitada em **múltiplos** (caixas). A Quantidade Total é `quantidade × produtos.multiplo` e é o valor gravado, o que garante que o pedido respeite a embalagem de venda.
-- **Preço de venda:** coluna da moeda do cliente (`preco_padrao`, `preco_dolar` ou `preco_euro`, com `vendas_varejo` de reserva) × `(1 − (desconto_cliente + desconto_canal)/100)`. Fórmula completa em [Regras de Negócio](10-regras-de-negocio.md#descontos-no-pedido).
+- **Preço de venda:** coluna da moeda do cliente (`preco_padrao`, `preco_dolar` ou `preco_euro`, com `vendas_varejo` de reserva) × `(1 − (desconto_cliente + desconto_canal)/100)`. Fórmula completa em [Descontos](pedidos/descontos-spec.md#camadas).
 - **Preço de bonificação:** `preco_network`, sem desconto.
 - **Fonte de verdade:** o servidor recalcula preços e descontos ao gravar. Os valores da tela são uma prévia.
 - **Impacto em Legados:** nenhum.
@@ -187,7 +187,7 @@
 > detalhamento fiscal (NF), já descontado o Pix. Cada uso fica registrado por pedido.
 
 - **Crédito disponível:** soma dos saldos (`valor − valor_utilizado`) dos créditos cuja última ação em `creditos_logs` é `aprovado`. O bloco só aparece para pedidos em BRL com saldo maior que zero e lista cada lançamento.
-- **Limite** = `(valor do pedido − NF) − desconto Pix`, com `NF = Σ qtd × preco_network × (1 + IPI/100)`. O valor da nota fiscal é sempre pago, e o crédito só abate o que fica acima dela. Ver [Créditos a clientes](10-regras-de-negocio.md#créditos-a-clientes).
+- **Limite** = `(valor do pedido − NF) − desconto Pix`, com `NF = Σ qtd × preco_network × (1 + IPI/100)`. O valor da nota fiscal é sempre pago, e o crédito só abate o que fica acima dela. Ver [Concessão de Créditos](cadastros/concessao-creditos-spec.md#consumo).
 - **Limite ≤ 0:** aparece o alerta "Neste pedido não há diferença disponível…", o crédito é desligado e o pedido segue sem crédito.
 - **Crédito maior que o limite:** o sistema pede confirmação para usar só o limite. O restante fica para outro pedido.
 - **No servidor:**
@@ -492,11 +492,11 @@
   - O **registro de uso por pedido** (pedido, crédito, valor) é novo. O Comercial passa a ver em qual pedido cada crédito foi usado.
   - A devolução na edição reduz `valor_utilizado`, o que pode voltar a permitir excluir um crédito que antes estava bloqueado.
   - Só créditos com última ação `aprovado` aparecem no portal, e só para pedidos em BRL.
-- **Pedidos (admin) e Importa Pedido** (`06-pedidos.md`, `config.php`):
+- **Pedidos (admin) e Importa Pedido** (`pedidos/pedido-admin-spec.md`, `config.php`):
   - O número `PAAMMNNNNN` com sequência única vale para `admin/novo-pedido.php`, `criarPedidoBonificado()` e os pedidos importados do A&M, não só para o portal.
   - Os pedidos do portal entram no fluxo `comercial → financeiro → faturamento → faturado`, e o portal passa a tratar `faturamento` em Meus Pedidos e no detalhe. O dashboard ainda é pendência.
 - **Autenticação** (`02-autenticacao-e-acesso.md`, `cadastros/clientes-spec.md#senha`): a regra de senha nova vale também para os usuários internos e para a troca obrigatória. A regra de não guardar senha em texto puro está no `clientes-spec.md` e ainda não está implementada.
-- **Regras de Negócio** (`10-regras-de-negocio.md`): a ordem Pix × crédito foi corrigida lá nesta versão para refletir produção. A regra "Pix e crédito só em BRL" deve ser levada para lá quando for implementada.
+- **Descontos e crédito** (`pedidos/descontos-spec.md`, `cadastros/concessao-creditos-spec.md#consumo`): a ordem Pix × crédito e a regra "Pix e crédito só em BRL" ficam nesta spec ([Forma de Pagamento](#pagamento), [Crédito](#credito)); o antigo `10-regras-de-negocio.md` foi removido em 2026-12-11.
 - **Bônus MA** (`cadastros/bonus-material-apoio-spec.md`):
   - A aprovação gravada em `bonus_ma_logs` (mês de referência e faturamento do mês anterior) é a base do saldo no portal, e o saldo expira no mês.
   - A divergência do período ("mês anterior" × mês atual) foi corrigida na spec do Bônus MA: a tela abre no mês atual e o faturamento-base é o do mês anterior.

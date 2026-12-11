@@ -2,11 +2,10 @@
 
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
-> Relacionado: `ncm-spec.md`, `tabela-precos-spec.md`, `canal-venda-spec.md`, `../06-pedidos.md` (waterfall de margem),
-> `../10-regras-de-negocio.md`.
+> Relacionado: `ncm-spec.md`, `tabela-precos-spec.md`, `canal-venda-spec.md`, `../pedidos/margem-fiscal-spec.md` (waterfall de margem).
 > **Escopo:** a tela `admin/cadastros/impostos.php` — cadastro das **empresas do grupo** com seus percentuais próprios de
 > IRPJ, CSLL e ISS — e **como o cálculo de margem do pedido usa esse cadastro** (`calcularMargemItens()` em `config.php`).
-> As fórmulas completas do waterfall de margem estão em `../06-pedidos.md`; aqui ficam as regras que dependem deste cadastro.
+> As fórmulas completas do waterfall de margem estão em `../pedidos/margem-fiscal-spec.md`; aqui ficam as regras que dependem deste cadastro.
 > **Origem:** esta spec foi escrita a partir do código em produção (2026-12-10) e **substitui** o antigo `impostos.md`,
 > que não dizia que a empresa "Network" era identificada pelo **nome** nem que alterar este cadastro mudava a margem de pedidos já feitos
 > (ambos corrigidos pelas decisões abaixo).
@@ -48,7 +47,7 @@
 > A margem do pedido lê **as alíquotas atuais** deste cadastro; a empresa **Network** é a que tiver "net" no nome e as demais formam os blocos seguintes.
 
 - **Identificação da "Network" por marca explícita** *(decidido e implementado em 2026-12-10)*: o cadastro tem o campo **"Empresa principal (Network)"** (selo "Principal (Network)" na lista), marcado em **exatamente uma** empresa; a margem usa essa marca, não o nome. Na migração, a empresa que se chamava Network foi a marcada (nada mudou no cálculo). Criar a primeira empresa, ou uma quando não há principal, já a marca como principal; marcar outra empresa troca a principal (e isso vai ao histórico). O servidor garante uma só marcada, e **recusa excluir ou desmarcar a principal** (para trocar, marca-se outra). *(Motivo: renomear ou excluir a empresa não pode mudar, sem aviso, quem recebe os impostos do NCM nem a margem de todos os pedidos.)*
-- **Impostos da Network:** ICMS (por NCM e UF do cliente), IPI/PIS/COFINS do NCM e os IRPJ/CSLL/ISS da própria empresa, sobre o **Preço Network** (canal Network/Accademia) ou sobre o resultado após crédito sem IPI (canal só Network). Detalhe em `../06-pedidos.md`.
+- **Impostos da Network:** ICMS (por NCM e UF do cliente), IPI/PIS/COFINS do NCM e os IRPJ/CSLL/ISS da própria empresa, sobre o **Preço Network** (canal Network/Accademia) ou sobre o resultado após crédito sem IPI (canal só Network). Detalhe em `../pedidos/margem-fiscal-spec.md#principal`.
 - **Demais empresas** (ex.: Accademia): só entram quando o **canal de venda do cliente é do tipo "Network / Accademia"**; cada uma vira um bloco em sequência, com PIS/COFINS específicos do NCM (`ncm.pis_accademia`/`cofins_accademia`) e os próprios IRPJ/CSLL/ISS, sobre uma base que nunca fica negativa. Com canal só "Network", esses blocos não existem.
 - **Alíquotas congeladas ao faturar** *(decidido e implementado em 2026-12-10)*: quando o pedido é **faturado**, as alíquotas das empresas (nome, IRPJ, CSLL, ISS e qual é a principal) usadas no cálculo ficam **gravadas no pedido**; a margem de pedido faturado passa a usar essa cópia e **não muda mais** quando o cadastro é alterado. Pedidos **ainda não faturados** continuam usando as alíquotas atuais (ao vivo). *(Motivo: a margem de um pedido já faturado não deve mudar por uma alteração de tributação posterior.)* **Pedidos já faturados** *(decidido e implementado em 2026-12-10)*: na migração (feita em 2026-12-10), cada pedido já faturado recebeu uma **cópia das alíquotas de hoje**, de modo que a margem dele fica igual à de hoje e não muda mais com alterações futuras do cadastro.
 - **Efeito de inativar:** a empresa inativa some dos blocos de impostos dos pedidos **não faturados** (a margem sobe); os faturados não mudam.
@@ -105,7 +104,7 @@
 
 ## Dependências e Impactos Cruzados
 
-- **Pedidos** (`../06-pedidos.md`): o botão Margem e o detalhamento fiscal do pedido leem este cadastro; relatórios de margem (A&M) usam a mesma função de cálculo.
+- **Pedidos** (`../pedidos/margem-fiscal-spec.md`): o botão Margem e o detalhamento fiscal do pedido leem este cadastro; relatórios de margem (A&M) usam a mesma função de cálculo.
 - **NCM** (`ncm-spec.md`): fornece ICMS, IPI e PIS/COFINS (inclusive `pis_accademia`/`cofins_accademia`) que se somam aos percentuais da empresa.
 - **Tabela de Preços** (`tabela-precos-spec.md`): `preco_network` é a base do bloco da Network no canal Network/Accademia.
 - **Canal de Venda** (`canal-venda-spec.md`): o tipo do canal ("Network" ou "Network / Accademia") decide se há blocos das demais empresas.

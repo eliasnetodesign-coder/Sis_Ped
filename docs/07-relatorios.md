@@ -1,6 +1,6 @@
 # 07 — Relatórios
 
-Módulo `admin/relatorios/*`. Salvo indicação, todos filtram **somente pedidos com status `faturado`**, exibem **percentual de participação** com barra de progresso e convertem valores USD/EUR para **BRL** (ver [Multimoeda](11-multimoeda-e-i18n.md)).
+Módulo `admin/relatorios/*`. Salvo indicação, todos filtram **somente pedidos com status `faturado`**, exibem **percentual de participação** com barra de progresso e convertem valores USD/EUR para **BRL** (ver [Cotação e Câmbio](cadastros/cotacao-cambio-spec.md)).
 
 | Relatório | Arquivo | Filtro | Destaques |
 |-----------|---------|--------|-----------|
@@ -25,4 +25,4 @@ Módulo `admin/relatorios/*`. Salvo indicação, todos filtram **somente pedidos
 | Sudeste | ES, MG, RJ, SP |
 | Outros | UFs não mapeadas |
 
-Relacionado: [Pedidos](06-pedidos.md), [Portal Administrativo](03-portal-admin.md).
+Relacionado: [Pedidos](pedidos/pedido-admin-spec.md), [Portal Administrativo](03-portal-admin.md).

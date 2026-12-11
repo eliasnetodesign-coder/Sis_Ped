@@ -3,10 +3,10 @@
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
 > Relacionado: `canal-venda-spec.md`, `grupo-empresas-spec.md`,
-> `../06-pedidos.md`, `../10-regras-de-negocio.md`, `../11-multimoeda-e-i18n.md`.
+> `../pedidos/pedido-admin-spec.md`, `../pedidos/descontos-spec.md`, `../pedidos/i18n-spec.md`.
 > **Escopo:** apenas o CRUD do cliente (campos, validações, listagem, importação/exportação,
-> exclusão). Regras de uso no fluxo de Pedidos estão em `../06-pedidos.md` e
-> `../10-regras-de-negocio.md`.
+> exclusão). Regras de uso no fluxo de Pedidos estão em `../pedidos/pedido-admin-spec.md` e
+> `../pedidos/descontos-spec.md`.
 
 **Versão:** 5 · **Última atualização:** 2026-12-09 · **Status:** 🟡 Em definição
 
@@ -55,7 +55,7 @@
 - **Desconto do Canal %:** numérico, faixa **0 ao teto do canal**, default `0` — ver [Canal de Venda](#canal).
 - **Bônus Desempenho %:** numérico, faixa **0 a 4%** (aceita decimal, ex: 2.5%), default `0` — percentual do BD trimestral aprovado; teto comercial fixo de 4%. Fora da faixa é **rejeitado** (desde 2026-12-09; antes era cortado em silêncio).
 - **Bônus Material de Apoio %:** numérico, faixa **0 a 5%**, **valor inteiro** (sem casas decimais), default `0` — teto comercial de 5%; inteiro pois o cálculo mensal de MA opera em faixas inteiras. Valor decimal ou acima de 5 é **rejeitado no servidor** com mensagem de erro (desde 2026-12-09).
-- **Limite de Crédito:** numérico, default `0` — valor em BRL; controla o crédito disponível para uso no checkout do portal (ver `../10-regras-de-negocio.md`).
+- **Limite de Crédito:** numérico, default `0` — valor em BRL; controla o crédito disponível para uso no checkout do portal (ver `../09-portal-cliente-spec.md#credito`).
 
 ---
 
@@ -67,7 +67,7 @@
 - **Idioma:** `pt` | `en` | `es` — default `pt`; define o idioma da área do cliente no portal.
 - **Moeda:** `BRL` | `USD` | `EUR` — default `BRL`; define a moeda de exibição de preços no portal e a moeda dos pedidos.
 - **País:** texto livre, default `Brasil`.
-- **Impacto em Legados:** registros sem idioma/moeda assumem os defaults (`pt` / `BRL`) na leitura — nenhuma migração necessária. Ver `../11-multimoeda-e-i18n.md`.
+- **Impacto em Legados:** registros sem idioma/moeda assumem os defaults (`pt` / `BRL`) na leitura — nenhuma migração necessária. Ver `../pedidos/i18n-spec.md`.
 
 ---
 
@@ -181,9 +181,9 @@
 ## Dependências e Impactos Cruzados
 
 - **Canal de Venda** (`canal-venda-spec.md`): o campo `desconto_maximo` do canal é o teto de `desconto_canal` do cliente — mudança no teto do canal não reprocessa clientes existentes.
-- **Pedidos** (`../06-pedidos.md`): `cliente_id` em pedidos; cliente inativo continua resolvendo normalmente em pedidos históricos (soft delete não remove FK).
-- **Créditos / Bônus MA / BD** (`../10-regras-de-negocio.md`): campos `material_apoio` e `bonus_desempenho` do cliente são a base de cálculo dos bônus mensais e trimestrais.
-- **Multimoeda** (`../11-multimoeda-e-i18n.md`): campos `idioma` e `moeda` governam o portal do cliente; defaults `pt` / `BRL` se não preenchidos.
+- **Pedidos** (`../pedidos/pedido-admin-spec.md`): `cliente_id` em pedidos; cliente inativo continua resolvendo normalmente em pedidos históricos (soft delete não remove FK).
+- **Créditos / Bônus MA / BD** (`concessao-creditos-spec.md`, `bonus-material-apoio-spec.md`, `bonus-desempenho-spec.md`): campos `material_apoio` e `bonus_desempenho` do cliente são a base de cálculo dos bônus mensais e trimestrais.
+- **Idioma e moeda** (`../pedidos/i18n-spec.md`): campos `idioma` e `moeda` governam o portal do cliente; defaults `pt` / `BRL` se não preenchidos.
 - **Usuários**: campo `supervisor` do cliente deveria ser FK para `usuarios` (renomear o usuário não quebraria o vínculo) — *a implementar; hoje é o nome em texto*, e o filtro "só os próprios clientes" do usuário supervisor depende desse texto.
 - **Grupo de Empresas** (`grupo-empresas-spec.md`): clientes podem pertencer a um grupo para login multi-CNPJ — escopo fora deste spec (um cliente pertence a no máximo um grupo; ver `grupo-empresas-spec.md`).
 

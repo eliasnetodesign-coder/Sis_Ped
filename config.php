@@ -5017,8 +5017,13 @@ function bonusExportacaoSelecionavel(float $valorBase, string $moeda = 'BRL'): a
     $limite = round($valorBase * (BONUS_EXPORTACAO_PCT / 100), 2);
     if ($limite <= 0) return [];
     $col = colPrecoMoeda($moeda); // t.preco_padrao | t.preco_dolar | t.preco_euro
+    // USD/EUR: só o preço na moeda (Network e varejo estão em R$ e seriam lidos como US$/€);
+    // BRL: preço padrão, senão Network, senão varejo (canal-venda-spec#bonus-exportacao)
+    $precoSql = strtoupper($moeda) === 'BRL'
+        ? "COALESCE($col, t.preco_network, p.vendas_varejo, 0)"
+        : "COALESCE($col, 0)";
     $rows = db()->query("SELECT p.id, p.codigo_produto, p.descricao_pt, p.multiplo,
-                                COALESCE($col, t.preco_network, p.vendas_varejo, 0) AS preco
+                                $precoSql AS preco
                          FROM produtos p
                          LEFT JOIN tabela_precos t ON t.produto_id = p.id AND t.status = 'ativo'
                          WHERE p.status = 'ativo' ORDER BY p.descricao_pt")->fetchAll();

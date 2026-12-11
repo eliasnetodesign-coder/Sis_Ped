@@ -3,7 +3,7 @@
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
 > Relacionado: `bonus-desempenho-spec.md`, `clientes-spec.md`,
-> `../10-regras-de-negocio.md`, `../12-banco-de-dados.md`.
+> `concessao-creditos-spec.md`, `../12-banco-de-dados.md`.
 > **Escopo:** apenas o CRUD de Metas trimestrais por cliente. O cálculo e o
 > workflow de aprovação do Bônus de Desempenho estão detalhados em
 > `bonus-desempenho-spec.md`; aqui documentamos

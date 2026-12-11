@@ -2,8 +2,8 @@
 
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
-> Relacionado: `../06-pedidos.md`, `../08-modulo-financeiro.md`,
-> `../10-regras-de-negocio.md`, `../11-multimoeda-e-i18n.md`, `../12-banco-de-dados.md`,
+> Relacionado: `../pedidos/pedido-admin-spec.md`, `../08-modulo-financeiro.md`,
+> `../pedidos/descontos-spec.md`, `../pedidos/i18n-spec.md`, `../12-banco-de-dados.md`,
 > `../13-integracoes.md`, `produtos-spec.md`, `canal-venda-spec.md`.
 > **Escopo:** cadastro de campanhas do Comercial (`admin/cadastros/campanhas.php`), a avaliação das
 > campanhas nos pedidos do SisPed e o uso das mesmas campanhas sobre pedidos do A&M (Análise
@@ -84,7 +84,7 @@
   - Nas faixas, o % por alvo é ignorado — o % vem da faixa.
   - Vale a **maior faixa atingida**.
 - **Mesmas quantidades em todas as condições** (`campanhas.cond_mesma_qtd`, opção na barra "Forma do desconto", vale para fixo e faixas): além dos mínimos de cada condição (e de cada faixa), o **pedido final** precisa somar a **mesma quantidade** em todas as condições — ex.: mínimo 10 + 10; 30 × 30 aciona, 30 × 24 não. Exige operador **E**, ao menos 2 condições e todas por Quantidade (recusado ao salvar). Servidor: `avaliarCampanhaTrigger()` / `campanhaQtdsIguais()`; JS: `_campQtdsIguais()` nos novos pedidos (portal mostra "As quantidades das condições precisam ser iguais"); Análise Financeira: linha "Quantidades iguais entre as condições" no detalhe.
-- **Aplicação no pedido do SisPed:** multiplicativa, sobre o preço já líquido dos demais descontos; por item vale o **maior** desconto elegível (ver [Regras de Negócio](../10-regras-de-negocio.md#descontos-no-pedido)).
+- **Aplicação no pedido do SisPed:** multiplicativa, sobre o preço já líquido dos demais descontos; por item vale o **maior** desconto elegível (ver [Descontos](../pedidos/descontos-spec.md#campanha)).
 - **Impacto em Legados:** campanhas sem `desconto_modo` são tratadas como `fixo`; `cond_mesma_qtd` nasce `0` (desligado) em todas as campanhas existentes.
 
 ---
@@ -178,7 +178,7 @@
 > elegível, gravado em `pedidos.desconto_campanha` e aplicado por último, de forma multiplicativa.
 
 - **Cálculo por item:** maior % entre as campanhas legadas (mínimo pela soma do pedido na mesma linha/grupo/subgrupo ou nos produtos da campanha) e as do modelo novo (`avaliarCampanhasDescontoAvancadas()` + alvos). O desconto de campanha não se soma a outro desconto de campanha — evita desconto acumulado em cascata entre campanhas.
-- **Valor do item:** preço × (1 − cliente+canal) × (1 − comercial) × (1 − diretoria) × (1 − campanha) — ver [Regras de Negócio](../10-regras-de-negocio.md#descontos-no-pedido).
+- **Valor do item:** preço × (1 − cliente+canal) × (1 − comercial) × (1 − diretoria) × (1 − campanha) — ver [Descontos](../pedidos/descontos-spec.md#camadas).
 - **Tipo de venda Bonificação:** não recebe desconto de campanha (o item já sai com valor 0).
 - **% vindo da prévia (JS)** *(decidido em 2026-10-20)*: **ignorado** — vale só o % calculado no servidor; a prévia é apenas visual. **Estado atual (a mudar):** o servidor aceita o % do navegador quando ele é igual ao % de **qualquer** campanha cadastrada, sem conferir se ela cobre o produto — permite forjar desconto alterando o envio.
 - **Edição (portal e admin)** *(decidido em 2026-10-20)*: itens que já existiam e **não tiveram a quantidade alterada** mantêm o % de campanha gravado; itens **novos** ou com **quantidade alterada** são recalculados pelas campanhas vigentes — campanha encerrada ou alterada não muda pedido já feito, e o pedido não se comporta diferente conforme quem edita.
@@ -363,7 +363,7 @@
 - **Cadastro de Clientes** (`clientes-spec.md`): campanhas de clientes específicos referenciam `clientes.id`; na avaliação do A&M o cliente é achado pelo `codigo_cliente` — alterar o código desfaz o vínculo com os pedidos do A&M.
 - **Cadastro de Produtos** (`produtos-spec.md`): renomear linha/grupo/subgrupo ou trocar `codigo_produto` muda quais itens (do SisPed e do A&M) entram nas condições e alvos.
 - **Canal de Venda** (`canal-venda-spec.md`): a avaliação do A&M procura os canais pelos nomes exatos **"Distribuidor"** e **"Varejo"** — renomeá-los faz campanhas restritas a canal deixarem de valer para pedidos do A&M.
-- **Pedidos** (`../06-pedidos.md`, `../10-regras-de-negocio.md`): a nova regra de edição (preservar o % dos itens sem mudança de qtd; não aplicar campanha em pedido importado do A&M) muda `recalcularDescontosCampanha()`, `recalcularValorItem()` / `melhorCampanhaItem()` (`admin/pedido.php`) e a edição em `cliente/novo-pedido.php` — esses documentos precisam refletir a regra.
+- **Pedidos** (`../pedidos/pedido-admin-spec.md`, `../pedidos/descontos-spec.md`): a nova regra de edição (preservar o % dos itens sem mudança de qtd; não aplicar campanha em pedido importado do A&M) muda `recalcularDescontosCampanha()`, `recalcularValorItem()` / `melhorCampanhaItem()` (`admin/pedido.php`) e a edição em `cliente/novo-pedido.php` — esses documentos precisam refletir a regra.
 - **Módulo Financeiro** (`../08-modulo-financeiro.md`): o check 4 da Análise Financeira depende deste cadastro — desativar/editar uma campanha muda a pré-seleção de pedidos para liberação.
 - **Integrações A&M** (`../13-integracoes.md`): "Gravar também no A&M" escreve % Diretoria, Obs e executa "Conclui Pedido" no A&M.
 

@@ -25,4 +25,4 @@ Módulo `admin/cadastros/*`. Acesso: `comercial`, `supervisor` ou `tecnologia da
 
 Na sidebar do admin, o flyout **Comercial → Cadastros** reúne: Produtos, Clientes, Grupo de Empresas, Tabela de Preços, Campanhas, Canal de Venda, NCM, Metas, Bônus Desempenho, Bônus Mat. Apoio, Concessão de Créditos e Impostos. **Usuários** fica no flyout **Administração**. Ver [Portal Administrativo](03-portal-admin.md#navegação-sidebar).
 
-Relacionado: [Campanhas](cadastros/campanhas-spec.md), [Pedidos](06-pedidos.md), [Módulo Financeiro](08-modulo-financeiro.md), [Regras de Negócio](10-regras-de-negocio.md).
+Relacionado: [Campanhas](cadastros/campanhas-spec.md), [Pedidos](pedidos/pedido-admin-spec.md), [Módulo Financeiro](08-modulo-financeiro.md), [Descontos](pedidos/descontos-spec.md).

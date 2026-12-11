@@ -3,12 +3,12 @@
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
 > Relacionado: `metas-spec.md` (a Meta aparece na tela, só como referência), `clientes-spec.md`
-> (`bonus_desempenho`, o % do bônus), `concessao-creditos-spec.md` (o crédito gerado), `../10-regras-de-negocio.md`,
+> (`bonus_desempenho`, o % do bônus), `concessao-creditos-spec.md` (o crédito gerado), `../09-portal-cliente-spec.md#credito`,
 > `cotacao-cambio-spec.md` (conversão do faturamento para BRL), `../12-banco-de-dados.md`.
 > **Escopo:** a tela `admin/cadastros/bonus-desempenho.php` — apuração **trimestral** do Bônus de Desempenho
 > (BD) por cliente, aprovação em duas etapas (Comercial → Financeiro) e geração do crédito na área do cliente.
 > O cadastro do percentual do cliente está em `clientes-spec.md#descontos`; o uso do crédito no pedido, em
-> `../10-regras-de-negocio.md`.
+> `../09-portal-cliente-spec.md#credito`.
 > **Origem:** esta spec foi escrita a partir do código em produção (2026-12-09) e **substitui** o antigo
 > `bonus-desempenho.md`, que descrevia "Cancelar", "atingimento %" e a gravação de "Valor %BD, Valor BD e
 > Méd. Atrasos" — nada disso existe no código (ver [Workflow](#workflow)).
@@ -137,7 +137,7 @@
 
 - **Clientes** (`clientes-spec.md`): `bonus_desempenho` (0–4%) define quem aparece e o %BD; inativar o cliente ou zerar o % tira o cliente da tela, exceto nos trimestres em que ele já tem decisão registrada.
 - **Metas** (`metas-spec.md`): fornece a coluna Meta; só informativa.
-- **Crédito do cliente** (`concessao-creditos-spec.md`, `../10-regras-de-negocio.md`): a aprovação do Financeiro cria/atualiza `creditos` e `creditos_logs`; o crédito é usado no checkout do portal.
+- **Crédito do cliente** (`concessao-creditos-spec.md`, `../09-portal-cliente-spec.md#credito`): a aprovação do Financeiro cria/atualiza `creditos` e `creditos_logs`; o crédito é usado no checkout do portal.
 - **Pedidos e Cotação** (`cotacao-cambio-spec.md`): o faturamento depende de `pedidos.status = 'faturado'`, `data_faturamento`, `moeda` e `cotacao`. Os relatórios de faturamento (`../07-relatorios.md`) ainda agrupam pelo `data_pedido` — ver [Pendências](#pendencias); o Bônus de Material de Apoio já usa `data_faturamento`, como o BD.
 - **Contas a receber** (`../08-modulo-financeiro.md`): fonte da Méd. Atrasos (vencimento no trimestre).
 - **Bônus de Material de Apoio** (`bonus-material-apoio-spec.md`): módulo irmão, mensal, com o mesmo padrão de valor congelado (aprovação em etapa única).

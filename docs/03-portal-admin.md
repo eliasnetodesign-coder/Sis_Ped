@@ -4,7 +4,7 @@ Portal da equipe interna. Layout compartilhado (`layout/header.php` + `footer.ph
 
 ## Dashboard (`admin/dashboard.php`)
 
-- **Cards de resumo:** Aguardando Comercial, No Financeiro, No Faturamento, Faturados, Cancelados, Total de Pedidos, Valor Total Faturado (convertido para BRL — ver [Multimoeda](11-multimoeda-e-i18n.md)).
+- **Cards de resumo:** Aguardando Comercial, No Financeiro, No Faturamento, Faturados, Cancelados, Total de Pedidos, Valor Total Faturado (convertido para BRL — ver [Cotação e Câmbio](cadastros/cotacao-cambio-spec.md)).
 - **Tabela dos 10 últimos pedidos:** nº, cliente, produto, data, valor, status + link para detalhes.
 - Perfil `supervisor`: vê **apenas** seus pedidos e clientes.
 - **Alerta de ação rápida** (botão) exibido quando há pedidos aguardando Comercial (para perfis `comercial`, `financeiro` e `tecnologia da informacao`).
@@ -42,6 +42,6 @@ A sidebar é uma `offcanvas-md`: drawer no mobile, fixa no desktop. Os submenus 
 
 - [Cadastros Comerciais](04-cadastros-comerciais.md)
 - [Campanhas](cadastros/campanhas-spec.md)
-- [Pedidos](06-pedidos.md)
+- [Pedidos](pedidos/pedido-admin-spec.md)
 - [Relatórios](07-relatorios.md)
 - [Módulo Financeiro](08-modulo-financeiro.md)

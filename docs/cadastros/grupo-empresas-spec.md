@@ -2,7 +2,7 @@
 
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
-> Relacionado: `clientes-spec.md`, `../09-portal-cliente-spec.md`, `../06-pedidos.md`.
+> Relacionado: `clientes-spec.md`, `../09-portal-cliente-spec.md`, `../pedidos/pedido-admin-spec.md`.
 > **Escopo:** a tela `admin/cadastros/grupo-empresas.php` — criar/editar/excluir grupos e
 > escolher quais clientes (CNPJs) pertencem a cada um — e os dois usos do grupo no sistema:
 > a **troca de empresa** no portal do cliente e a **expansão por grupo** na busca de pedidos do Financeiro.
@@ -120,7 +120,7 @@
 ## Dependências e Impactos Cruzados
 
 - **Portal do Cliente** (`../09-portal-cliente-spec.md`): seleção e troca de CNPJ usam as listas de `grupo_empresas_clientes`; mudar quem pertence ao grupo muda quem pode trocar para quem.
-- **Pedidos** (`../06-pedidos.md`): a busca do Financeiro expande por grupo.
+- **Pedidos** (`../pedidos/pedido-admin-spec.md#lista`): a busca do Financeiro expande por grupo.
 - **Clientes** (`clientes-spec.md`): inativar um cliente o tira da seleção do login (mas não do grupo); excluir não existe para cliente.
 - **Banco de Dados** (`../12-banco-de-dados.md`): `grupo_empresas`, `grupo_empresas_clientes` e `grupo_empresas_logs` (chaves únicas grupo + cliente e cliente, sem chave estrangeira).
 

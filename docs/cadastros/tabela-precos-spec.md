@@ -3,7 +3,7 @@
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
 > Relacionado: `produtos-spec.md`,
-> `cotacao-cambio-spec.md`, `../06-pedidos.md`, `../11-multimoeda-e-i18n.md`.
+> `cotacao-cambio-spec.md`, `../pedidos/pedido-admin-spec.md`, `../pedidos/i18n-spec.md`.
 > **Escopo:** CRUD de preços por produto (Padrão/Network/Auxiliar), câmbio
 > de segurança, cálculo de preços em Dólar/Euro e importação em massa.
 > Identificação/CRUD do produto em si é gerenciado em `produtos-spec.md`.
@@ -32,7 +32,7 @@
 > faixas editáveis e duas faixas calculadas.
 
 - **Preço Padrão** (`preco_padrao`): decimal(10,2), obrigatório no formulário desta tela (default `0` na criação) — base para vendas em BRL.
-- **Preço Network** (`preco_network`): decimal(10,2), opcional (NULL) — usado como preço de bonificação (qualquer moeda do cliente) e como referência fiscal "somente BR" citada em `../11-multimoeda-e-i18n.md`.
+- **Preço Network** (`preco_network`): decimal(10,2), opcional (NULL) — usado como preço de bonificação (qualquer moeda do cliente) e como referência fiscal "somente BR" (`../pedidos/margem-fiscal-spec.md#fiscal`).
 - **Preço Auxiliar** (`preco_auxiliar`): decimal(10,2), opcional (NULL) — não é exibido/usado diretamente em pedidos; serve exclusivamente de base para calcular Preço Dólar e Preço Euro.
 - **Preço Dólar / Preço Euro** (`preco_dolar`, `preco_euro`): calculados, não editáveis diretamente — ver regra de Câmbio de Segurança.
 - **Status da linha** (`status`): enum `ativo`/`inativo`, `NOT NULL DEFAULT 'ativo'` — controla o soft delete do registro de preço, ver regra de Exclusão. *(Coluna criada em 2026-12-09 pela migração automática; as 307 linhas existentes ficaram `ativo`.)*
@@ -67,7 +67,7 @@
 > `tabela_precos` vira o preço do item; o valor é congelado no pedido no
 > momento da criação.
 
-- **Mapeamento (`colPrecoMoeda`):** BRL → `preco_padrao`; USD → `preco_dolar`; EUR → `preco_euro`; bonificação (qualquer moeda do cliente) → `preco_network` — detalhado em `../11-multimoeda-e-i18n.md`.
+- **Mapeamento (`colPrecoMoeda`):** BRL → `preco_padrao`; USD → `preco_dolar`; EUR → `preco_euro`; bonificação (qualquer moeda do cliente) → `preco_network` — mapa em `../pedidos/i18n-spec.md#moeda`.
 - **Fallback:** produto sem linha em `tabela_precos`, **com a linha inativa** (`status='inativo'`) ou com a coluna correspondente NULL usa `produtos.vendas_varejo`. *(Linha inativa = sem preço, implementado em 2026-12-09 nos pontos que criam ou editam pedido: novo pedido admin/portal, adicionar/editar item (`admin/pedido.php`, `cliente/pedido.php`), importação do A&M e sua verificação de preço, bonificações automáticas e listas de bônus, avaliação de campanha e `recalcularValorItem`/`recalcularDescontosCampanha`.)* Leituras de pedidos já existentes — margem (`calcularMargemPedido*`), Detalhamento Fiscal, NF do pedido, PDFs e telas de detalhe — continuam lendo a linha **sem filtrar status**.
 - **Congelamento:** `pedidos.valor_total` é gravado no momento da criação do pedido; alterações posteriores em `tabela_precos` **não** afetam pedidos já criados.
 - **Impacto em Legados:** nenhuma migração necessária; o fallback `vendas_varejo` cobre produtos legados sem preço cadastrado nesta tela.
@@ -164,9 +164,9 @@
 
 - **Produtos** (`produtos-spec.md`): a tela de Produto também escreve `preco_padrao` em `tabela_precos` (upsert simplificado, sem tocar nas demais faixas); soft delete de Produto não aciona o `ON DELETE CASCADE` desta tabela.
 - **Cotação de Câmbio** (`cotacao-cambio-spec.md`): documento próprio para `buscarCotacaoAPI()`/`cotacaoDia()`/`cotacaoExibicaoPedido()`; este spec mantém apenas o Câmbio de Segurança (`dolar_seguranca`/`euro_seguranca`).
-- **Pedidos** (`../06-pedidos.md`, `../11-multimoeda-e-i18n.md`): `colPrecoMoeda()` decide a coluna de preço usada por moeda/tipo de venda; alterar o câmbio de segurança ou inativar (soft delete) uma linha de preço não afeta pedidos já criados.
+- **Pedidos** (`../pedidos/pedido-admin-spec.md`, `../pedidos/i18n-spec.md`): `colPrecoMoeda()` decide a coluna de preço usada por moeda/tipo de venda; alterar o câmbio de segurança ou inativar (soft delete) uma linha de preço não afeta pedidos já criados.
 - **Configurações** (`configuracoes`): `dolar_seguranca`, `euro_seguranca` são chaves globais compartilhadas com o restante do sistema via `getConfig()`/`setConfig()` — não exclusivas desta tela. `cotacao_usd`/`cotacao_eur`/`cotacao_data`/`cotacao_atualizado` são chaves distintas, documentadas em `cotacao-cambio-spec.md`.
-- **Bônus de Exportação** (`../11-multimoeda-e-i18n.md`): usa `colPrecoMoeda()` e o mesmo fallback `preco_network` para o pedido bonificado gerado na área do cliente.
+- **Bônus de Exportação** (`canal-venda-spec.md#bonus-exportacao`): usa `colPrecoMoeda()`; em USD/EUR, produto sem preço na moeda fica fora da lista do bônus; em BRL, preço padrão → `preco_network` → `vendas_varejo` (decidido e implementado em 2026-12-11).
 
 ---
 

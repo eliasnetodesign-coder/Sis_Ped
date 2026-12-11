@@ -3,8 +3,8 @@
 > Documento de especificação funcional. Define **como deve se comportar**,
 > não como foi implementado. Atualizar sempre que uma decisão for tomada.
 > Relacionado: `bonus-desempenho-spec.md` (gera créditos "BD nºTRI aaaa"), `clientes-spec.md`,
-> `../09-portal-cliente-spec.md` (uso do crédito no pedido), `../10-regras-de-negocio.md`,
-> `../06-pedidos.md` (Importa Pedido A&M), `../12-banco-de-dados.md`.
+> `../09-portal-cliente-spec.md` (uso do crédito no pedido),
+> `../pedidos/pedido-admin-spec.md` (Importa Pedido A&M), `../12-banco-de-dados.md`.
 > **Escopo:** a tela `admin/cadastros/concessao-creditos.php` — lançamento manual de créditos para clientes,
 > aprovação/reprovação e exclusão — e as regras de **saldo e consumo** do crédito no portal do cliente.
 > **Origem:** esta spec foi escrita a partir do código em produção (2026-12-09) e **substitui** o antigo
@@ -112,7 +112,7 @@
 > O cliente usa o saldo de créditos aprovados no pedido, limitado à diferença entre o pedido e a NF; o consumo é FIFO.
 
 - **Saldo disponível** = Σ `valor − valor_utilizado` dos créditos **aprovados e ativos** do cliente com saldo > 0, nunca negativo.
-- **Limite por pedido:** só sobre a diferença = valor do pedido − detalhamento fiscal (NF) − desconto Pix (regra completa em `../10-regras-de-negocio.md#créditos-a-clientes`); o excedente fica para outro pedido.
+- **Limite por pedido:** só sobre a diferença = valor do pedido − detalhamento fiscal (NF) − desconto Pix (regra completa em `../09-portal-cliente-spec.md#credito`); o excedente fica para outro pedido.
 - **Consumo FIFO:** o valor aplicado abate primeiro o crédito mais antigo (`data` crescente, depois `id`), atualizando `creditos.valor_utilizado`; o total aplicado fica em `pedidos.credito_utilizado` (no primeiro item do lote) e aparece nas telas do pedido ("Crédito utilizado").
 - **Edição de pedido pelo cliente** não reaplica crédito.
 - **Devolução ao cancelar** *(decidido em 2026-12-09; implementado)*: ao cancelar (reprovar) um pedido em `admin/pedido.php`, o crédito que ele usou volta ao saldo do cliente (`devolverCreditoPedido()` em `config.php`). Como o consumo é FIFO e não registra quais créditos cada pedido abateu, a devolução **desfaz o consumo na ordem inversa** (crédito mais novo com uso primeiro), reduzindo `valor_utilizado`. `pedidos.credito_utilizado` é mantido como histórico e `pedidos.credito_devolvido` marca o valor devolvido (a devolução ocorre uma só vez). A mensagem do cancelamento e o log do pedido informam "Crédito devolvido ao saldo: R$ X". Só vale para crédito aprovado e ativo que já esteja no saldo — o crédito devolvido volta a ser usável conforme o status do crédito (inativo/reprovado continua inerte). Um pedido cancelado **não volta** ao fluxo: "Retornar ao Comercial" só é aceito (também no servidor) em Financeiro/Faturamento.
@@ -158,8 +158,8 @@
 
 - **Bônus de Desempenho** (`bonus-desempenho-spec.md`): cria/oculta/atualiza o crédito `BD nºTRI aaaa` (`creditos` + `creditos_logs`).
 - **Portal do Cliente** (`../09-portal-cliente-spec.md`): consome o saldo no Novo Pedido e mostra o crédito usado em Meus Pedidos.
-- **Importa Pedido A&M** (`../06-pedidos.md`): grava crédito já consumido.
-- **Regras de Negócio** (`../10-regras-de-negocio.md`): limite de uso por pedido (NF e Pix).
+- **Importa Pedido A&M** (`../pedidos/pedido-admin-spec.md#lista`): grava crédito já consumido.
+- **Portal do Cliente** (`../09-portal-cliente-spec.md#credito`): limite de uso por pedido (NF e Pix).
 - **Clientes** (`clientes-spec.md`): só clientes ativos recebem crédito novo; inativar o cliente não remove seus créditos.
 - **Banco de Dados** (`../12-banco-de-dados.md`): `creditos` (com `status`), `creditos_logs` (com `motivo`), `creditos_edicoes`, `pedidos.credito_utilizado`.
 
